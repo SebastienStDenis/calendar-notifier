@@ -64,7 +64,7 @@ While you are busy on GitHub, a door shows next to the menu bar icon and "Busy" 
 
 Turn the setting off to hide all of this and stop using GitHub. If the app already set you to busy, that still ends when the event was due to end.
 
-Turning it off keeps you signed in to GitHub. To remove the sign-in from your Mac, choose "Disconnect GitHub" in the settings while the setting is on. To also cancel the access on GitHub, remove Calendar Notifier from your [authorized apps](https://github.com/settings/applications).
+Turning it off keeps you signed in to GitHub. To remove the sign-in from your Mac, choose "Disconnect GitHub" in the settings. To also cancel the access on GitHub, remove Calendar Notifier from your [authorized apps](https://github.com/settings/applications).
 
 ### Events you organize
 
