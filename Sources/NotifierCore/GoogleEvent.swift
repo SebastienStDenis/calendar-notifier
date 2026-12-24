@@ -57,9 +57,9 @@ public enum EventTime: Codable, Equatable, Sendable {
     }
 
     /// Read in the event's own time zone, so a series keeps the same time across clock changes.
-    func components(_ parts: Set<Calendar.Component>) -> DateComponents {
+    func components(_ parts: Set<Calendar.Component>, inZoneOf other: EventTime? = nil) -> DateComponents {
         var calendar = Calendar(identifier: .gregorian)
-        if case .timed(_, let timeZone?) = self, let zone = TimeZone(identifier: timeZone) { calendar.timeZone = zone }
+        if case .timed(_, let timeZone?) = other ?? self, let zone = TimeZone(identifier: timeZone) { calendar.timeZone = zone }
         return calendar.dateComponents(parts, from: date)
     }
 
@@ -94,6 +94,7 @@ public struct GoogleEvent: Codable, Equatable, Sendable {
     public var id: String
     public var status: String?
     public var summary: String?
+    public var description: String?
     public var location: String?
     public var start: EventTime?
     public var end: EventTime?
@@ -124,6 +125,10 @@ public struct GoogleEvent: Codable, Equatable, Sendable {
         return emails.contains(organizer)
     }
 
+    func isInvited(_ emails: Set<String>) -> Bool {
+        !isOrganized(by: emails) && (attendees ?? []).contains { emails.contains($0.email ?? "") }
+    }
+
     /// Notion Calendar hides declined events, so there would be nothing to open.
     func isDeclined(by emails: Set<String>) -> Bool {
         let mine = (attendees ?? []).filter { emails.contains($0.email ?? "") }
@@ -149,7 +154,8 @@ public struct GoogleEvent: Codable, Equatable, Sendable {
 
     var duration: TimeInterval {
         guard let start, let end else { return 0 }
-        return end.date.timeIntervalSince(start.date)
+        let seconds = end.date.timeIntervalSince(start.date)
+        return start.isAllDay ? (seconds / 86_400).rounded() * 86_400 : seconds
     }
 
     func hasEnded(by now: Date) -> Bool {

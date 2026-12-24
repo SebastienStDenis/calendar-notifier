@@ -1,6 +1,6 @@
 # Calendar Notifier
 
-A Mac menu bar app. It shows a notification when an event on your Google calendars is added, changed or cancelled. Click the notification to open the event in Notion Calendar.
+A Mac menu bar app. It shows a notification when an event on your Google calendars is added, changed or canceled. Click the notification to open the event in Notion Calendar.
 
 It checks Google once a minute and can only read your calendars, not change them. It runs only on your Mac.
 
@@ -40,9 +40,9 @@ The first check only saves your current events. You get notifications for change
 Click the calendar icon in the menu bar.
 
 - **New Events:** someone invites you or adds an event.
-- **Changes:** the time, place, title or repeat schedule changed. Edits to the description or guest list are not shown.
-- **Cancelled:** an event was cancelled.
-- **Replies:** a guest answered an invitation you sent.
+- **Changes:** the time, location, title, repeat schedule, video call or description changed. Changes to the guest list are not shown.
+- **Canceled:** an event was canceled.
+- **Replies:** a guest answered an invitation you sent. Each reply gets its own notification.
 
 Below that, tick the calendars you want. Only your main calendar is on at first. Click an account to hide or show its calendars.
 

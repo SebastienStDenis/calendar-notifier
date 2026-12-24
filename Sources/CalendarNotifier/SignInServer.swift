@@ -7,7 +7,7 @@ enum SignInError: Error, LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .cancelled: return "Sign-in was cancelled"
+        case .cancelled: return "Sign-in was canceled"
         case .denied: return "Google did not allow access"
         }
     }

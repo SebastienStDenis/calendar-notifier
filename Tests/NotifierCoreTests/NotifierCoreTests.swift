@@ -35,8 +35,8 @@ private func detect(
     let original = try meeting()
     #expect(detect([original]).map(\.kind) == [.added])
 
-    let moved = try meeting(start: "2026-12-24T16:00:00Z", end: "2026-12-24T16:30:00Z")
-    #expect(detect([moved], since: [original]).map(\.kind) == [.updated([.time(oldStart: original.start, oldEnd: original.end)])])
+    let moved = try meeting(start: "2026-12-24T15:15:00Z", end: "2026-12-24T15:45:00Z")
+    #expect(detect([moved], since: [original]).map(\.kind) == [.updated([.time])])
 
     let cancelled = detect([try event(#"{"id":"a","status":"cancelled"}"#)], since: [original])
     #expect(cancelled == [Change(kind: .cancelled, event: original)])
@@ -73,7 +73,7 @@ private func detect(
     let truncated = try series(rule: "RRULE:FREQ=WEEKLY;UNTIL=20261224T045959Z")
     let split = try meeting(id: "s_R20261224T150000", title: "Renamed", extra: #","recurrence":["RRULE:FREQ=WEEKLY"]"#)
     let changes = detect([truncated, split], since: [try series()])
-    #expect(changes.map(\.kind) == [.updated([.title(old: "Weekly")])])
+    #expect(changes.map(\.kind) == [.updated([.title])])
 }
 
 private let editedOccurrence = #","recurringEventId":"s","originalStartTime":{"dateTime":"2026-12-24T15:00:00Z"}"#
@@ -91,8 +91,8 @@ private func split(
     #expect(renamed.map(\.event.title) == ["Renamed"])
 
     let inNewSeries = try meeting(id: "n_1", title: "Weekly", extra: #","recurringEventId":"s_R20261224T150000""#)
-    let described = try split(extra: #","description":"Hi""#)
-    #expect(detect([try series(rule: shortened), described, inNewSeries], since: [try series()]).isEmpty)
+    let recolored = try split(extra: #","colorId":"5""#)
+    #expect(detect([try series(rule: shortened), recolored, inNewSeries], since: [try series()]).isEmpty)
 }
 
 @Test func movingASeriesHidesItsOccurrencesEvenWhenTimeChangesAreOff() throws {
@@ -106,7 +106,7 @@ private func split(
     let described = try meeting(id: "s", title: "Weekly", start: "2026-01-01T15:00:00Z", end: "2026-01-01T15:30:00Z",
                                 extra: #","description":"Hi","recurrence":["RRULE:FREQ=WEEKLY"]"#)
     let cancelled = try event(#"{"id":"s_1","status":"cancelled"\#(editedOccurrence)}"#)
-    #expect(detect([described, cancelled], since: [try series()]).map(\.kind) == [.cancelled])
+    #expect(detect([described, cancelled], since: [try series()]).map(\.kind) == [.updated([.details]), .cancelled])
 }
 
 @Test func splitReportsRepeatChangesButNotADifferentFirstWeekday() throws {
@@ -133,8 +133,7 @@ private func split(
 
 @Test func secondSplitIsComparedWithTheFirst() throws {
     let first = try split(id: "s_R20261210T150000", title: "B")
-    let changes = detect([try split(title: "C")], since: [try series(title: "A", rule: shortened), first])
-    #expect(changes.map(\.kind) == [.updated([.title(old: "B")])])
+    #expect(detect([try split(title: "B")], since: [try series(title: "A", rule: shortened), first]).isEmpty)
 }
 
 @Test func splitsMadeAndDeletedBetweenChecks() throws {
@@ -149,15 +148,14 @@ private func split(
     let finished = try meeting(id: "s_R20260301T150000", start: "2026-03-01T15:00:00Z", end: "2026-03-01T15:30:00Z",
                                extra: #","recurrence":["RRULE:FREQ=WEEKLY;UNTIL=20260601T000000Z"]"#)
     let changes = detect([finished, try series(title: "Renamed")], since: [try series()])
-    #expect(changes.map(\.kind) == [.updated([.title(old: "Weekly")])])
+    #expect(changes.map(\.kind) == [.updated([.title])])
 }
 
 @Test func splitIsNotComparedWithALaterOne() throws {
     let later = try meeting(id: "s_R20270304T150000", title: "C", start: "2027-03-04T15:00:00Z", end: "2027-03-04T15:30:00Z",
                             extra: #","recurrence":["RRULE:FREQ=WEEKLY"]"#)
     let original = try series(title: "A", rule: "RRULE:FREQ=WEEKLY;UNTIL=20270303T045959Z")
-    let changes = detect([try series(title: "A", rule: shortened), try split(title: "B")], since: [original, later])
-    #expect(changes.map(\.kind) == [.updated([.title(old: "A")])])
+    #expect(detect([try series(title: "A", rule: shortened), try split(title: "A")], since: [original, later]).isEmpty)
 }
 
 @Test func monthlySplitReportsANewDay() throws {
@@ -165,7 +163,7 @@ private func split(
                               extra: #","recurrence":["RRULE:FREQ=MONTHLY"]"#)
     let moved = try meeting(id: "s_R20270115T150000", start: "2027-01-18T15:00:00Z", end: "2027-01-18T15:30:00Z",
                             extra: #","recurrence":["RRULE:FREQ=MONTHLY"]"#)
-    #expect(detect([moved], since: [monthly]).map(\.kind) == [.updated([.time(oldStart: monthly.start, oldEnd: monthly.end)])])
+    #expect(detect([moved], since: [monthly]).map(\.kind) == [.updated([.date])])
 }
 
 @Test func organizerIsShownTheSameOnEveryCalendar() throws {
@@ -247,7 +245,7 @@ private func split(
 }
 
 @Test func seriesWithoutANextDateDoesNotShowAnOldOne() throws {
-    #expect(NotificationText(change: Change(kind: .added, event: try series()), emails: []).subtitle == "Repeating event")
+    #expect(NotificationText(change: Change(kind: .added, event: try series()), emails: []).body == "Repeating event")
 }
 
 @Test func expiredTokenReportsEventsThatDisappeared() async throws {
@@ -301,7 +299,7 @@ private func split(
     let old = try meeting()
     let new = try meeting(title: "Planning")
     let cancelled = try event(#"{"id":"a","status":"cancelled"}"#)
-    #expect(detect([new], since: [old], enabled: [.changed]).map(\.kind) == [.updated([.title(old: "Sync")])])
+    #expect(detect([new], since: [old], enabled: [.changed]).map(\.kind) == [.updated([.title])])
     #expect(detect([new], since: [old], enabled: [.added, .cancelled, .replies]).isEmpty)
     #expect(detect([new], enabled: [.changed, .cancelled, .replies]).isEmpty)
     #expect(detect([cancelled], since: [old], enabled: [.added, .changed, .replies]).isEmpty)
@@ -320,9 +318,9 @@ private func split(
     #expect(detect([new], since: [old], enabled: [.added, .changed, .cancelled]).isEmpty)
 
     let reply = detect([new], since: [old])
-    #expect(reply.map(\.kind) == [.updated([.replies([Change.Reply(name: "ann@co.com", status: "declined")])])])
+    #expect(reply.map(\.kind) == [.updated([.reply(Change.Reply(name: "ann@co.com", status: "declined"))])])
     let text = NotificationText(change: reply[0], emails: [])
-    #expect(text.title == "Reply: Planning" && text.body == "ann@co.com said no")
+    #expect(text.title == "Planning" && text.subtitle == "ann@co.com declined")
 
     let theirs = [try planned(by: "bob@co.com", reply: "needsAction"), try planned(by: "bob@co.com", reply: "accepted")]
     #expect(detect([theirs[1]], since: [theirs[0]]).isEmpty)
@@ -355,9 +353,82 @@ private func split(
         try meeting(title: title, extra: #","organizer":{"email":"me@co.com"},"guestsCanModify":true,"attendees":[\#(guests)]"#)
     }
     let ann = #"{"email":"ann@co.com"}"#
-    #expect(detect([try mine("New", guests: ann)], since: [try mine("Old", guests: ann)]).map(\.kind) == [.updated([.title(old: "Old")])])
+    #expect(detect([try mine("New", guests: ann)], since: [try mine("Old", guests: ann)]).map(\.kind) == [.updated([.title])])
     #expect(detect([try mine("New", guests: "")], since: [try mine("Old", guests: "")]).isEmpty)
     #expect(detect([try mine("New", guests: ann)]).isEmpty)
+}
+
+@Test func eachReplyIsItsOwnNotification() throws {
+    func mine(at minute: Int, ann: String, bo: String) throws -> GoogleEvent {
+        try meeting(start: "2026-12-24T15:\(minute):00Z", end: "2026-12-24T16:\(minute):00Z", extra: """
+        ,"organizer":{"email":"me@co.com"},"guestsCanModify":true,"attendees":[
+        {"email":"ann@co.com","displayName":"Ann","responseStatus":"\(ann)"},
+        {"email":"bo@co.com","displayName":"Bo","responseStatus":"\(bo)"}]
+        """)
+    }
+    let changes = detect([try mine(at: 15, ann: "accepted", bo: "tentative")],
+                         since: [try mine(at: 10, ann: "needsAction", bo: "needsAction")])
+    #expect(changes.map { NotificationText(change: $0, emails: ["me@co.com"]).subtitle }
+        == ["Time changed", "Ann accepted", "Bo tentatively accepted"])
+}
+
+@Test func dateAndTimeAreToldApart() throws {
+    func at(_ start: String, _ end: String) throws -> GoogleEvent { try meeting(start: start, end: end) }
+    let original = try at("2026-12-24T15:00:00Z", "2026-12-24T15:30:00Z")
+    let nextDay = try at("2026-12-25T15:00:00Z", "2026-12-25T15:30:00Z")
+    let nextDayLater = try at("2026-12-25T16:00:00Z", "2026-12-25T16:30:00Z")
+    let longer = try at("2026-12-24T15:00:00Z", "2026-12-24T16:00:00Z")
+    #expect(detect([nextDay], since: [original]).map(\.kind) == [.updated([.date])])
+    #expect(detect([nextDayLater], since: [original]).map(\.kind) == [.updated([.date, .time])])
+    #expect(detect([longer], since: [original]).map(\.kind) == [.updated([.time])])
+
+    let friday = try meeting(id: "s", title: "Weekly", start: "2026-01-02T15:00:00Z", end: "2026-01-02T15:30:00Z",
+                             extra: #","recurrence":["RRULE:FREQ=WEEKLY"]"#)
+    #expect(detect([friday], since: [try series()]).map(\.kind) == [.updated([.date])])
+    let fridayLater = try meeting(id: "s", title: "Weekly", start: "2026-01-02T16:00:00Z", end: "2026-01-02T16:30:00Z",
+                                  extra: #","recurrence":["RRULE:FREQ=WEEKLY"]"#)
+    #expect(detect([fridayLater], since: [try series()]).map(\.kind) == [.updated([.date, .time])])
+}
+
+@Test func movingToAnotherTimeZoneChangesTheTime() throws {
+    func nine(_ start: String, _ end: String, _ zone: String) throws -> GoogleEvent {
+        try event("""
+        {"id":"a","start":{"dateTime":"\(start)","timeZone":"\(zone)"},"end":{"dateTime":"\(end)","timeZone":"\(zone)"}}
+        """)
+    }
+    let newYork = try nine("2026-12-28T14:00:00Z", "2026-12-28T14:15:00Z", "America/New_York")
+    let chicago = try nine("2026-12-28T15:00:00Z", "2026-12-28T15:15:00Z", "America/Chicago")
+    let kind = try #require(detect([chicago], since: [newYork]).first?.kind)
+    guard case .updated(let differences) = kind else { Issue.record("Not an update"); return }
+    #expect(differences.contains(.time))
+}
+
+@Test func allDayLengthIgnoresClockChanges() throws {
+    func allDay(_ start: String, _ end: String) throws -> GoogleEvent {
+        try event(#"{"id":"a","start":{"date":"\#(start)"},"end":{"date":"\#(end)"}}"#)
+    }
+    #expect(try allDay("2027-03-14", "2027-03-15").duration == allDay("2027-03-21", "2027-03-22").duration)
+}
+
+@Test func describesWhatHappened() throws {
+    func text(_ kind: Change.Kind, _ event: GoogleEvent) -> String {
+        NotificationText(change: Change(kind: kind, event: event), emails: ["me@co.com"]).subtitle
+    }
+    let ann = #","organizer":{"email":"ann@co.com","displayName":"Ann"}"#
+    let invitation = try meeting(extra: ann + #","location":"Room 4","attendees":[{"email":"me@co.com"}]"#)
+    #expect(text(.added, invitation) == "Invitation from Ann")
+    #expect(text(.added, try meeting(extra: ann)) == "New event")
+    #expect(text(.cancelled, invitation) == "Canceled")
+    #expect(text(.updated([.date]), invitation) == "Date changed")
+    #expect(text(.updated([.time, .location, .details]), invitation) == "Time and location changed")
+    #expect(text(.updated([.date, .time, .location]), invitation) == "Date, time, and location changed")
+    #expect(text(.updated([.location]), invitation) == "Location changed to Room 4")
+    #expect(text(.updated([.location]), try meeting(extra: #","location":"Room 5, https://zoom.example/1""#)) == "Location changed")
+    #expect(text(.updated([.location]), try meeting()) == "Location removed")
+    #expect(text(.updated([.title]), invitation) == "Title changed")
+    #expect(text(.updated([.recurrence, .details]), invitation) == "Repeat frequency or end date changed")
+    #expect(text(.updated([.videoLink]), invitation) == "Video call updated")
+    #expect(text(.updated([.details]), invitation) == "Details changed")
 }
 
 @Test func buildsNotionLink() throws {

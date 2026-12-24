@@ -175,15 +175,15 @@ final class Accounts {
 
     private func show(_ change: Change, occurrence: GoogleEvent?, calendar: SavedCalendar, email: String) async {
         let text = NotificationText(change: change, occurrence: occurrence, emails: emails)
-        let key = [change.event.iCalUID ?? change.event.id, text.title, text.subtitle, text.body].joined(separator: "\n")
+        // Another calendar's copy can leave out the guests, so it wouldn't say it is an invitation.
+        let action = change.kind == .added ? "" : text.subtitle
+        let key = [change.event.iCalUID ?? change.event.id, text.title, action, text.body].joined(separator: "\n")
         let source = "\(email)\n\(calendar.id)"
         if let shown = recentlyShown[key], shown.calendar != source { return }
         recentlyShown[key] = (source, .now)
 
-        let calendarLine = calendar.isPrimary ? "" : "Calendar: \(calendar.name)"
         await notifications.show(
-            title: text.title, subtitle: text.subtitle,
-            body: [text.body, calendarLine].filter { !$0.isEmpty }.joined(separator: "\n"),
+            title: text.title, subtitle: text.subtitle, body: text.body,
             link: NotionCalendarLink(event: occurrence ?? change.event))
     }
 

@@ -8,49 +8,54 @@ public struct NotificationText: Equatable, Sendable {
     /// `occurrence` is the next upcoming instance when the change concerns a whole series.
     public init(change: Change, occurrence: GoogleEvent? = nil, emails: Set<String>) {
         let event = change.event
+        title = event.title
 
         switch change.kind {
-        case .added: title = "New: \(event.title)"
-        case .updated(let differences):
-            let onlyReplies = differences.allSatisfy { if case .replies = $0 { true } else { false } }
-            title = onlyReplies ? "Reply: \(event.title)" : "Changed: \(event.title)"
-        case .cancelled: title = "Cancelled: \(event.title)"
+        case .added:
+            if event.isInvited(emails), let organizer = event.organizer {
+                subtitle = "Invitation from \(organizer.name)"
+            } else {
+                subtitle = "New event"
+            }
+        case .updated(let differences): subtitle = Self.describe(differences, location: event.location ?? "")
+        case .cancelled: subtitle = "Canceled"
         }
 
         if event.isSeries {
-            subtitle = occurrence.map { "Repeats, next \(Self.timeRange(from: $0.start, to: $0.end))" } ?? "Repeating event"
+            body = occurrence.map { Self.timeRange(from: $0.start, to: $0.end) } ?? "Repeating event"
         } else {
-            subtitle = Self.timeRange(from: event.start, to: event.end)
+            body = Self.timeRange(from: event.start, to: event.end)
         }
-
-        var lines: [String] = []
-        if case .updated(let differences) = change.kind {
-            lines = differences.map { Self.describe($0, isSeries: event.isSeries) }
-        } else {
-            if let location = event.location, !location.isEmpty { lines.append(location) }
-            if !event.isOrganized(by: emails), let organizer = event.organizer?.displayName ?? event.organizer?.email {
-                lines.append("Organizer: \(organizer)")
-            }
-        }
-        body = lines.joined(separator: "\n")
     }
 
-    private static func describe(_ difference: Change.Difference, isSeries: Bool) -> String {
-        switch difference {
-        case .title(let old): return "Old title: \(old)"
-        case .time(let start, let end): return isSeries ? "New time" : "Was \(timeRange(from: start, to: end))"
-        case .location(let new): return new.flatMap { $0.isEmpty ? nil : "Location: \($0)" } ?? "Location removed"
-        case .videoLink: return "Video link changed"
-        case .replies(let replies): return replies.map(Self.describe).joined(separator: "\n")
-        case .recurrence: return "Repeat schedule changed"
+    private static func describe(_ differences: [Change.Difference], location: String) -> String {
+        if case .reply(let reply) = differences.first { return describe(reply) }
+        if differences.contains(.location), !differences.contains(where: [.date, .time, .title].contains) {
+            if location.isEmpty { return "Location removed" }
+            return location.contains("http") ? "Location changed" : "Location changed to \(location)"
         }
+        let names = differences.compactMap { difference -> String? in
+            switch difference {
+            case .date: "date"
+            case .time: "time"
+            case .location: "location"
+            case .title: "title"
+            default: nil
+            }
+        }
+        if !names.isEmpty {
+            let list = names.formatted(.list(type: .and).locale(Locale(identifier: "en_US")))
+            return "\(list.prefix(1).uppercased())\(list.dropFirst()) changed"
+        }
+        if differences.contains(.recurrence) { return "Repeat frequency or end date changed" }
+        return differences.contains(.videoLink) ? "Video call updated" : "Details changed"
     }
 
     private static func describe(_ reply: Change.Reply) -> String {
         switch reply.status {
-        case "accepted": return "\(reply.name) said yes"
-        case "declined": return "\(reply.name) said no"
-        default: return "\(reply.name) said maybe"
+        case "accepted": return "\(reply.name) accepted"
+        case "declined": return "\(reply.name) declined"
+        default: return "\(reply.name) tentatively accepted"
         }
     }
 

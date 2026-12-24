@@ -5,7 +5,7 @@ public enum NotificationType: String, CaseIterable, Sendable {
         switch self {
         case .added: "New Events"
         case .changed: "Changes"
-        case .cancelled: "Cancelled"
+        case .cancelled: "Canceled"
         case .replies: "Replies"
         }
     }

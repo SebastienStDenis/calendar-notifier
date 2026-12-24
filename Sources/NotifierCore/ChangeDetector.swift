@@ -8,23 +8,11 @@ public struct Change: Equatable, Sendable {
     }
 
     public enum Difference: Equatable, Sendable {
-        case title(old: String)
-        case time(oldStart: EventTime?, oldEnd: EventTime?)
-        case location(new: String?)
-        case videoLink
-        case replies([Reply])
-        case recurrence
+        case date, time, location, title, recurrence, videoLink, details
+        case reply(Reply)
 
-        fileprivate enum Field { case title, time, place, replies, recurrence }
-
-        fileprivate var field: Field {
-            switch self {
-            case .title: .title
-            case .time: .time
-            case .location, .videoLink: .place
-            case .replies: .replies
-            case .recurrence: .recurrence
-            }
+        fileprivate var isReply: Bool {
+            if case .reply = self { true } else { false }
         }
     }
 
@@ -45,10 +33,9 @@ public struct Change: Equatable, Sendable {
     /// Moving a series replaces those occurrences, so nothing about them is worth reporting then.
     func withoutRepeats(of series: Change, rulesChanged: Bool) -> Change? {
         guard case .updated(let seriesDifferences) = series.kind else { return nil }
-        let fields = Set(seriesDifferences.map(\.field))
-        if fields.contains(.time) || rulesChanged { return nil }
+        if seriesDifferences.contains(.time) || seriesDifferences.contains(.date) || rulesChanged { return nil }
         guard case .updated(let differences) = kind else { return self }
-        let kept = differences.filter { !fields.contains($0.field) }
+        let kept = differences.filter { !seriesDifferences.contains($0) }
         return kept.isEmpty ? nil : Change(kind: .updated(kept), event: event)
     }
 
@@ -62,9 +49,17 @@ public struct Change: Equatable, Sendable {
         case .updated(let differences):
             let showsReplies = isMine && enabled.contains(.replies)
             let showsChanges = (!isMine || event.canBeEditedByGuests(besides: emails)) && enabled.contains(.changed)
-            let kept = differences.filter { $0.field == .replies ? showsReplies : showsChanges }
+            let kept = differences.filter { $0.isReply ? showsReplies : showsChanges }
             return kept.isEmpty ? nil : Change(kind: .updated(kept), event: event)
         }
+    }
+
+    /// Each reply gets its own notification.
+    func separatingReplies() -> [Change] {
+        guard case .updated(let differences) = kind else { return [self] }
+        let edits = differences.filter { !$0.isReply }
+        let replies = differences.filter(\.isReply)
+        return ((edits.isEmpty ? [] : [edits]) + replies.map { [$0] }).map { Change(kind: .updated($0), event: event) }
     }
 }
 
@@ -95,6 +90,7 @@ public enum ChangeDetector {
                 return change.withoutRepeats(of: seriesChange, rulesChanged: rulesChanged)
             }
             .compactMap { $0.limited(to: enabled, emails: emails) }
+            .flatMap { $0.separatingReplies() }
             .sorted { ($0.event.start?.date ?? .distantPast) < ($1.event.start?.date ?? .distantPast) }
     }
 
@@ -151,20 +147,31 @@ public enum ChangeDetector {
     ) -> [Change.Difference] {
         let isSplit = old.id != new.id
         var result: [Change.Difference] = []
-        if old.title != new.title { result.append(.title(old: old.title)) }
         let timeChanged = isSplit
             ? repeatingTimeChanged(from: old, to: new) || old.duration != new.duration
             : old.start != new.start || old.end != new.end
-        if timeChanged { result.append(.time(oldStart: old.start, oldEnd: old.end)) }
-        if (old.location ?? "") != (new.location ?? "") { result.append(.location(new: new.location)) }
-        if old.videoLink != new.videoLink { result.append(.videoLink) }
+        if timeChanged { result += dateAndTime(from: old, to: new) }
+        if (old.location ?? "") != (new.location ?? "") { result.append(.location) }
         let repeatsChanged = isSplit
             ? old.openEndedRecurrence != new.openEndedRecurrence
             : old.recurrence != new.recurrence
+        if old.title != new.title { result.append(.title) }
         if repeatsChanged { result.append(.recurrence) }
-        let replies = replies(from: old, to: new, emails: emails)
-        if !replies.isEmpty { result.append(.replies(replies)) }
-        return result
+        if old.videoLink != new.videoLink { result.append(.videoLink) }
+        if (old.description ?? "") != (new.description ?? "") { result.append(.details) }
+        return result + replies(from: old, to: new, emails: emails).map { .reply($0) }
+    }
+
+    private static func dateAndTime(from old: GoogleEvent, to new: GoogleEvent) -> [Change.Difference] {
+        guard let start = old.start, let newStart = new.start, start.isAllDay == newStart.isAllDay else { return [.time] }
+        if newStart.isAllDay { return [.date] }
+        let clock: Set<Calendar.Component> = [.hour, .minute]
+        if old.duration == new.duration, start.components(clock, inZoneOf: newStart) == newStart.components(clock) {
+            return [.date]
+        }
+        let sameDay = Calendar.current.isDate(start.date, inSameDayAs: newStart.date)
+        let isSplit = old.id != new.id
+        return isSplit || sameDay ? [.time] : [.date, .time]
     }
 
     private static func repeatingTimeChanged(from old: GoogleEvent, to new: GoogleEvent) -> Bool {
