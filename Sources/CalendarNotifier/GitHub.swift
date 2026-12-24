@@ -55,7 +55,6 @@ final class GitHub {
     func disconnect() async throws {
         defer {
             Storage.removeGitHubToken()
-            client = nil
             accounts.readsOutOfOffice = false
             needsNewToken = false
             status = nil
@@ -69,13 +68,13 @@ final class GitHub {
     }
 
     func setBusy(_ isBusy: Bool) async throws {
-        if !isBusy, self.isBusy { calendarSync.willTurnOff(now: .now) }
         try await run { [self] client in
             if isBusy {
                 try await client.setAway(until: nil)
                 calendarSync.didSetAway(until: nil)
                 status = .away(until: nil)
             } else {
+                if self.isBusy { calendarSync.willTurnOff(now: .now) }
                 try await client.clear()
                 calendarSync.didClear()
                 status = nil
