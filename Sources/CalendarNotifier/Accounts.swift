@@ -7,6 +7,7 @@ final class Accounts {
     private(set) var states = Storage.loadAccounts()
     private(set) var problems: [String: String] = [:]
     private(set) var lastChecked: [String: Date] = [:]
+    private var outOfOffice: [String: [OutOfOffice]] = [:]
 
     private var emails: Set<String> { Set(states.map(\.email)) }
 
@@ -24,15 +25,16 @@ final class Accounts {
     private var unsavedAccounts: Set<String> = []
     private var directoryNames: [String: String] = [:]
 
+    static let transport: Transport = { request in
+        let (data, response) = try await URLSession.shared.data(for: request)
+        return (data, (response as? HTTPURLResponse)?.statusCode ?? 0)
+    }
+
     init(client: OAuthClient, notifications: Notifications, settings: Settings) {
-        let transport: Transport = { request in
-            let (data, response) = try await URLSession.shared.data(for: request)
-            return (data, (response as? HTTPURLResponse)?.statusCode ?? 0)
-        }
         self.notifications = notifications
         self.settings = settings
-        auth = GoogleAuth(client: client, transport: transport)
-        sync = CalendarSync(transport: transport)
+        auth = GoogleAuth(client: client, transport: Self.transport)
+        sync = CalendarSync(transport: Self.transport)
     }
 
     func signIn() async throws {
@@ -60,8 +62,13 @@ final class Accounts {
 
     func needsSignIn(_ email: String) -> Bool { expiredSignIns.contains(email) }
 
+    var allOutOfOffice: [OutOfOffice] { outOfOffice.values.flatMap { $0 } }
+
+    var haveOutOfOffice: Bool { states.allSatisfy { outOfOffice[$0.email] != nil } }
+
     func remove(_ email: String) {
         states.removeAll { $0.email == email }
+        outOfOffice[email] = nil
         accessTokens[email] = nil
         expiredSignIns.remove(email)
         problems[email] = nil
@@ -120,6 +127,16 @@ final class Accounts {
             if states[index].calendars != before { try save(states[index]) }
 
             var failed: [String] = []
+            if let main = states[index].calendars.first(where: \.isPrimary) {
+                do {
+                    let events = try await sync.outOfOffice(in: main.id, accessToken: token, now: .now)
+                    guard states.contains(where: { $0.email == email }) else { return }
+                    outOfOffice[email] = events
+                } catch {
+                    failed.append("Out of office")
+                }
+            }
+            guard let index = states.firstIndex(where: { $0.email == email }) else { return }
             for calendar in states[index].calendars where calendar.isOn {
                 do {
                     try await check(calendar, email: email, token: token)

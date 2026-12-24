@@ -3,6 +3,7 @@ import SwiftUI
 
 struct Panel: View {
     let accounts: Accounts
+    let gitHub: GitHub
     let notifications: Notifications
     let settings: Settings
     @Environment(\.dismiss) private var dismiss
@@ -54,6 +55,15 @@ struct Panel: View {
                 Button("Manage Accounts") { animate { isManagingAccounts.wrappedValue = true } }
                 Divider()
             }
+            if gitHub.isConnected {
+                Toggle("Busy on GitHub", isOn: Binding(get: { gitHub.busyStatus != nil }, set: setBusy))
+                Toggle("Sync GitHub with Calendar", isOn: Binding(
+                    get: { gitHub.syncsWithCalendar }, set: { _ in gitHub.toggleSync() }))
+                Button("Disconnect GitHub", action: disconnectGitHub)
+            } else {
+                Button("Connect GitHub…", action: connectGitHub)
+            }
+            Divider()
             Button("Send Test Notification", action: sendTest).disabled(!notifications.isAllowed)
             Toggle("Open at Login", isOn: Binding(get: { settings.opensAtLogin }, set: setOpensAtLogin))
             Divider()
@@ -70,7 +80,9 @@ struct Panel: View {
 
     private var sections: some View {
         VStack(alignment: .leading, spacing: 14) {
-            if !notifications.isAllowed { enableNotifications }
+            if !notifications.isAllowed { redPill("Enable System Notifications", action: openNotificationSettings) }
+            if gitHub.needsNewToken { redPill("Connect GitHub Again", action: connectGitHub) }
+            if let status = gitHub.busyStatus { busyPill(status) }
             section("Notifications") {
                 types
                     .disabled(!notifications.isAllowed)
@@ -90,9 +102,25 @@ struct Panel: View {
         }
     }
 
-    private var enableNotifications: some View {
-        Button(action: openNotificationSettings) {
-            Text("Enable System Notifications").fontWeight(.medium).frame(maxWidth: .infinity).padding(8)
+    private func busyPill(_ status: GitHubStatus) -> some View {
+        HStack(spacing: 6) {
+            Text("\(status.emoji) \(status.message)".trimmingCharacters(in: .whitespaces)).fontWeight(.medium).lineLimit(1)
+            Text("Busy on GitHub").foregroundStyle(.secondary).fixedSize()
+            Spacer(minLength: 0)
+            Button { setBusy(false) } label: {
+                Text("Undo").fontWeight(.medium).padding(.horizontal, 10).padding(.vertical, 4)
+            }
+            .buttonStyle(HoverButtonStyle(shape: AnyShape(.capsule)))
+            .accessibilityLabel("Clear GitHub status")
+        }
+        .padding(.leading, 14)
+        .padding([.vertical, .trailing], 4)
+        .background(.quaternary, in: .capsule)
+    }
+
+    private func redPill(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title).fontWeight(.medium).frame(maxWidth: .infinity).padding(8)
                 .foregroundStyle(Color.mutedRed).background(.red.opacity(0.15), in: .capsule)
         }
         .buttonStyle(HoverButtonStyle(shape: AnyShape(.capsule)))
@@ -239,6 +267,26 @@ struct Panel: View {
             } catch {
                 showAlert("Could not sign in", error.localizedDescription)
             }
+        }
+    }
+
+    private func setBusy(_ isBusy: Bool) {
+        attempt("Could not change your GitHub status") { try await gitHub.setBusy(isBusy) }
+    }
+
+    private func connectGitHub() {
+        dismiss()
+        guard let token = askForGitHubToken() else { return }
+        attempt("Could not connect GitHub") { try await gitHub.connect(token: token) }
+    }
+
+    private func disconnectGitHub() {
+        attempt("Could not clear your GitHub status") { try await gitHub.disconnect() }
+    }
+
+    private func attempt(_ failure: String, _ work: @escaping () async throws -> Void) {
+        Task {
+            do { try await work() } catch { showAlert(failure, error.localizedDescription) }
         }
     }
 

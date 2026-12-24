@@ -2,6 +2,8 @@
 
 A Mac menu bar app. It shows a notification when an event on your Google calendars is added, changed or canceled. Click the notification to open the event in Notion Calendar.
 
+It can also set your GitHub status to busy while you are out of office.
+
 It checks Google once a minute and can only read your calendars, not change them. It can also look up coworkers' names in your company's Google directory. It runs only on your Mac.
 
 ## Set up
@@ -52,7 +54,21 @@ To add or remove accounts, choose "Manage Accounts". Click the checkmark when yo
 
 You don't get notifications for events you declined.
 
-A red dot on the menu bar icon means you need to do something. Click the icon, then "Enable System Notifications" or the red refresh icon next to an account to sign in again.
+A red dot on the menu bar icon means you need to do something. Click the icon, then "Enable System Notifications" or the red refresh icon next to an account to sign in again, or "Connect GitHub Again".
+
+### GitHub status
+
+The app can set your GitHub status to "🚪 Away" and busy during your out of office events. Everyone on GitHub can see it.
+
+1. Click the settings button, "Connect GitHub", then "Create Token". GitHub opens with the `user` permission ticked. The app only uses it for your status, but the token can change your whole profile.
+2. Create the token, paste it in the app and click "Connect".
+
+While you are busy on GitHub, a door shows next to the menu bar icon and your status shows at the top of the panel. Click "Undo" to clear it. The settings button has two more controls:
+
+- **Busy on GitHub:** turn it on or off yourself. If you turn it on, it stays on until you turn it off. If you turn it off during an out of office event, it stays off for the rest of that event.
+- **Sync GitHub with Calendar:** follow the out of office events on the main calendar of each account. Other events, such as an all-day "Vacation", don't count.
+
+The calendar never replaces a status you set yourself. Your Mac must be awake when an out of office event starts. GitHub clears the status when it ends, even if your Mac is asleep.
 
 ### Events you organize
 
@@ -73,13 +89,13 @@ scripts/install.sh
 
 Your account and settings are kept.
 
-Your Google sign-in is saved in `~/Library/Application Support/Calendar Notifier/Tokens`. Only your Mac user can open that folder, but other apps you run can read it too. Early versions used the Keychain. When you update from one of those, your Mac asks for your password once for each account. Enter it and choose "Always Allow" so the app can move the sign-in and delete the old copy.
+Your Google sign-in and GitHub token are saved in `~/Library/Application Support/Calendar Notifier/Tokens`. Only your Mac user can open that folder, but other apps you run can read it too. Early versions used the Keychain. When you update from one of those, your Mac asks for your password once for each account. Enter it and choose "Always Allow" so the app can move the sign-in and delete the old copy.
 
 ## Work on the code
 
 | Folder | What is in it |
 | --- | --- |
-| `Sources/NotifierCore` | Reading from Google, finding changes, notification text, Notion Calendar links |
+| `Sources/NotifierCore` | Reading from Google, finding changes, notification text, Notion Calendar links, GitHub status |
 | `Sources/CalendarNotifier` | Panel, sign-in, notifications, saved data |
 | `Tests` | Tests for `NotifierCore` |
 | `scripts` | Installer and app icon |
@@ -87,7 +103,7 @@ Your Google sign-in is saved in `~/Library/Application Support/Calendar Notifier
 
 If you change the app icon, also change `CFBundleIdentifier` in `Info.plist`. macOS keeps showing the old icon in notifications for an ID it already knows. After that, your Mac asks to allow notifications again, and "Open at Login" and the notification choices go back to their defaults.
 
-Run the tests with `swift test`. They use made-up events and don't contact Google.
+Run the tests with `swift test`. They use made-up events and don't contact Google or GitHub.
 
 ## Fix problems
 
@@ -97,7 +113,7 @@ Run the tests with `swift test`. They use made-up events and don't contact Googl
 
 ## Remove
 
-1. Click the settings button, then "Manage Accounts", and remove each account. Turn off "Open at Login", then quit the app.
+1. Click the settings button, then "Manage Accounts", and remove each account. Choose "Disconnect GitHub" and turn off "Open at Login", then quit the app.
 2. Delete `~/Applications/Calendar Notifier.app` and `~/Library/Application Support/Calendar Notifier`.
 
 ## License

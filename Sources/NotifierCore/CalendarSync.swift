@@ -147,6 +147,25 @@ public struct CalendarSync: Sendable {
             .min { $0.start!.date < $1.start!.date }
     }
 
+    /// Out of office events happening now or in the next month, with repeats listed one by one.
+    public func outOfOffice(in calendarID: String, accessToken: String, now: Date) async throws -> [OutOfOffice] {
+        var query = [
+            "eventTypes": "outOfOffice", "singleEvents": "true", "maxResults": "250",
+            "timeMin": ISO8601DateFormatter().string(from: now),
+            "timeMax": ISO8601DateFormatter().string(from: now.addingTimeInterval(31 * 86_400)),
+        ]
+        var events: [OutOfOffice] = []
+        while true {
+            let page: Page<GoogleEvent> = try await get(eventsURL(calendarID), query: query, accessToken: accessToken)
+            events += (page.items ?? []).compactMap { event in
+                guard let start = event.start?.date, let end = event.end?.date else { return nil }
+                return OutOfOffice(id: event.id, start: start, end: end)
+            }
+            guard let next = page.nextPageToken else { return events }
+            query["pageToken"] = next
+        }
+    }
+
     /// The name of someone in the account's company directory.
     public func directoryName(for email: String, accessToken: String) async throws -> String? {
         let search: DirectorySearch = try await get(

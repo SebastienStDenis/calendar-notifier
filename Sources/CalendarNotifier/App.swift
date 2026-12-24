@@ -7,11 +7,13 @@ struct CalendarNotifierApp: App {
 
     var body: some Scene {
         MenuBarExtra {
-            if let accounts = delegate.accounts {
-                Panel(accounts: accounts, notifications: delegate.notifications, settings: delegate.settings)
+            if let accounts = delegate.accounts, let gitHub = delegate.gitHub {
+                Panel(accounts: accounts, gitHub: gitHub, notifications: delegate.notifications, settings: delegate.settings)
             }
         } label: {
-            MenuBarIcon(needsAction: !delegate.notifications.isAllowed || delegate.accounts?.needSignIn == true)
+            MenuBarIcon(needsAction: !delegate.notifications.isAllowed || delegate.accounts?.needSignIn == true
+                || delegate.gitHub?.needsNewToken == true)
+            if delegate.gitHub?.busyStatus != nil { Text("🚪").accessibilityLabel("Busy on GitHub") }
         }
         .menuBarExtraStyle(.window)
     }
@@ -49,10 +51,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private(set) lazy var accounts = (try? Storage.client()).map {
         Accounts(client: $0, notifications: notifications, settings: settings)
     }
+    private(set) lazy var gitHub = accounts.map { GitHub(accounts: $0) }
     private var activity: NSObjectProtocol?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        guard let accounts else {
+        guard let accounts, let gitHub else {
             showAlert("Could not read the Google client file", "Check the file at \(Storage.folder.path)/google-client.json and open the app again.")
             return NSApplication.shared.terminate(nil)
         }
@@ -62,6 +65,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Task {
             while true {
                 await accounts.checkAll()
+                await gitHub.sync()
                 try? await Task.sleep(for: .seconds(60))
             }
         }
@@ -72,13 +76,4 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         }
     }
-}
-
-@MainActor
-func showAlert(_ title: String, _ text: String) {
-    let alert = NSAlert()
-    alert.messageText = title
-    alert.informativeText = text
-    NSApplication.shared.activate()
-    alert.runModal()
 }
