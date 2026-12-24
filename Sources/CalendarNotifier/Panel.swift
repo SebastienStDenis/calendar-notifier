@@ -102,21 +102,23 @@ struct Panel: View {
             Image(nsImage: Self.gitHubIcon).accessibilityLabel("GitHub status")
             Text(text).fontWeight(.medium).lineLimit(1).help(text)
             Spacer(minLength: 0)
-            if status.isBusy {
-                Text("Busy")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(Color.orange.mix(with: .primary, by: 0.3))
-                    .fixedSize()
-                    .padding(.horizontal, 7)
-                    .padding(.vertical, 2)
-                    .background(.orange.opacity(0.2), in: .capsule)
+            HStack(spacing: 2) {
+                if status.isBusy {
+                    Text("Busy")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(Color.orange.mix(with: .primary, by: 0.3))
+                        .fixedSize()
+                        .padding(.horizontal, 7)
+                        .padding(.vertical, 2)
+                        .background(.orange.opacity(0.2), in: .capsule)
+                }
+                Button { clear(status) } label: {
+                    Image(systemName: "xmark").font(.system(size: 11, weight: .semibold)).frame(width: 24, height: 24)
+                }
+                .buttonStyle(HoverButtonStyle(shape: AnyShape(.circle)))
+                .help("Clear GitHub Status")
+                .accessibilityLabel("Clear GitHub Status")
             }
-            Button { clear(status) } label: {
-                Image(systemName: "xmark").font(.system(size: 11, weight: .semibold)).frame(width: 24, height: 24)
-            }
-            .buttonStyle(HoverButtonStyle(shape: AnyShape(.circle)))
-            .help("Clear GitHub Status")
-            .accessibilityLabel("Clear GitHub Status")
         }
         .frame(minHeight: 24)
         .padding(.leading, 12)
