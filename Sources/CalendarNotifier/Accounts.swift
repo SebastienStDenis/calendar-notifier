@@ -22,6 +22,7 @@ final class Accounts {
     /// The same event can be on several calendars. One notification is enough.
     private var recentlyShown: [String: (calendar: String, date: Date)] = [:]
     private var unsavedAccounts: Set<String> = []
+    private var directoryNames: [String: String] = [:]
 
     init(client: OAuthClient, notifications: Notifications, settings: Settings) {
         let transport: Transport = { request in
@@ -182,9 +183,20 @@ final class Accounts {
         if let shown = recentlyShown[key], shown.calendar != source { return }
         recentlyShown[key] = (source, .now)
 
+        var subtitle = text.subtitle
+        if let person = text.person, person.contains("@"), let name = await directoryName(for: person, account: email) {
+            subtitle = subtitle.replacingOccurrences(of: person, with: name)
+        }
         await notifications.show(
-            title: text.title, subtitle: text.subtitle, body: text.body,
+            title: text.title, subtitle: subtitle, body: text.body,
             link: NotionCalendarLink(event: occurrence ?? change.event))
+    }
+
+    private func directoryName(for person: String, account: String) async -> String? {
+        if let name = directoryNames[person] { return name }
+        guard let token = try? await accessToken(for: account) else { return nil }
+        directoryNames[person] = try? await sync.directoryName(for: person, accessToken: token)
+        return directoryNames[person]
     }
 
     private func accessToken(for email: String) async throws -> String {

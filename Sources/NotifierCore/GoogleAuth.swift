@@ -37,6 +37,7 @@ public struct SignInRequest: Sendable {
         "https://www.googleapis.com/auth/calendar.events.readonly",
         "https://www.googleapis.com/auth/calendar.calendarlist.readonly",
     ]
+    private static let directoryScope = "https://www.googleapis.com/auth/directory.readonly"
 
     public init(port: UInt16) { redirectURI = "http://127.0.0.1:\(port)" }
 
@@ -46,7 +47,7 @@ public struct SignInRequest: Sendable {
             "client_id": clientID,
             "redirect_uri": redirectURI,
             "response_type": "code",
-            "scope": (["openid", "email"] + Self.calendarScopes.sorted()).joined(separator: " "),
+            "scope": (["openid", "email", Self.directoryScope] + Self.calendarScopes.sorted()).joined(separator: " "),
             "code_challenge": challenge,
             "code_challenge_method": "S256",
             "state": state,

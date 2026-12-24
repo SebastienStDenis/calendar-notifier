@@ -2,7 +2,7 @@
 
 A Mac menu bar app. It shows a notification when an event on your Google calendars is added, changed or canceled. Click the notification to open the event in Notion Calendar.
 
-It checks Google once a minute and can only read your calendars, not change them. It runs only on your Mac.
+It checks Google once a minute and can only read your calendars, not change them. It can also look up coworkers' names in your company's Google directory. It runs only on your Mac.
 
 ## Set up
 
@@ -13,7 +13,7 @@ You need macOS 26 or later, Notion Calendar, and Apple's command line tools (`xc
 You only do this once.
 
 1. [Create a Google Cloud project](https://console.cloud.google.com/projectcreate).
-2. Turn on the [Google Calendar API](https://console.cloud.google.com/apis/library/calendar-json.googleapis.com) for it.
+2. Turn on the [Google Calendar API](https://console.cloud.google.com/apis/library/calendar-json.googleapis.com) and the [People API](https://console.cloud.google.com/apis/library/people.googleapis.com) for it.
 3. Set up [Google Auth Platform](https://console.cloud.google.com/auth/overview) and choose "Internal" as the audience. If you choose "External" and leave it in testing, Google signs you out every 7 days.
 4. [Create a client](https://console.cloud.google.com/auth/clients) of type "Desktop app" and download its JSON file.
 
@@ -31,7 +31,7 @@ This runs the tests, builds the app, puts it in `~/Applications` and opens it. I
 
 1. Allow notifications when your Mac asks.
 2. Click the calendar icon in the menu bar and choose "Add Google Account".
-3. On the Google page, tick all the calendar boxes.
+3. On the Google page, tick all the boxes.
 
 The first check only saves your current events. You get notifications for changes after that.
 
@@ -90,7 +90,8 @@ Run the tests with `swift test`. They use made-up events and don't contact Googl
 ## Fix problems
 
 - **No notifications:** click the calendar icon. The time each account was last checked is under its calendars. If you only see the email, click it. Then check that notifications are on for Calendar Notifier in System Settings.
-- **Google blocks the sign-in:** your company may need to approve the app. Send your Google admin the client ID, not the client file.
+- **An email shows instead of a name:** Google often leaves names out of events, so the app looks them up in your company's directory. Check that the People API is on, then choose "Manage Accounts" and "Add Google Account", and sign in with the same account again. If it still shows emails, your Google admin may need to turn on [directory sharing](https://support.google.com/a/answer/6343701). People outside your company can still show as an email.
+- **Google blocks the sign-in:** your company may need to approve the app. Send your Google admin the client ID, not the client file. The app needs read-only access to calendars and the company directory.
 
 ## Remove
 

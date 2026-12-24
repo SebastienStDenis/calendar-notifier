@@ -81,6 +81,16 @@ public struct CalendarSync: Sendable {
         var nextSyncToken: String?
     }
 
+    private struct DirectorySearch: Decodable {
+        struct Entry: Decodable {
+            struct Name: Decodable { var displayName: String? }
+            struct Email: Decodable { var value: String? }
+            var names: [Name]?
+            var emailAddresses: [Email]?
+        }
+        var people: [Entry]?
+    }
+
     private let transport: Transport
 
     public init(transport: @escaping Transport) { self.transport = transport }
@@ -114,7 +124,7 @@ public struct CalendarSync: Sendable {
         var items: [CalendarInfo] = []
         while true {
             let page: Page<CalendarInfo> = try await get(
-                "users/me/calendarList", query: query, accessToken: accessToken)
+                "https://www.googleapis.com/calendar/v3/users/me/calendarList", query: query, accessToken: accessToken)
             items += page.items ?? []
             guard let next = page.nextPageToken else { return items }
             query["pageToken"] = next
@@ -125,12 +135,24 @@ public struct CalendarSync: Sendable {
         of seriesID: String, in calendarID: String, accessToken: String, now: Date
     ) async throws -> GoogleEvent? {
         let page: Page<GoogleEvent> = try await get(
-            "\(eventsPath(calendarID))/\(percentEncode(seriesID))/instances",
+            "\(eventsURL(calendarID))/\(percentEncode(seriesID))/instances",
             query: ["timeMin": ISO8601DateFormatter().string(from: now), "maxResults": "25"],
             accessToken: accessToken)
         return (page.items ?? [])
             .filter { $0.start != nil }
             .min { $0.start!.date < $1.start!.date }
+    }
+
+    /// The name of someone in the account's company directory.
+    public func directoryName(for email: String, accessToken: String) async throws -> String? {
+        let search: DirectorySearch = try await get(
+            "https://people.googleapis.com/v1/people:searchDirectoryPeople",
+            query: ["query": email, "readMask": "names,emailAddresses", "sources": "DIRECTORY_SOURCE_TYPE_DOMAIN_PROFILE"],
+            accessToken: accessToken, timeout: 5)
+        let match = search.people?.first { person in
+            (person.emailAddresses ?? []).contains { $0.value?.lowercased() == email.lowercased() }
+        }
+        return match?.names?.first?.displayName
     }
 
     /// A full sync can leave out events that were deleted long ago. A series with a fixed
@@ -148,7 +170,9 @@ public struct CalendarSync: Sendable {
             }
     }
 
-    private func eventsPath(_ calendarID: String) -> String { "calendars/\(percentEncode(calendarID))/events" }
+    private func eventsURL(_ calendarID: String) -> String {
+        "https://www.googleapis.com/calendar/v3/calendars/\(percentEncode(calendarID))/events"
+    }
 
     private func fetch(
         _ calendarID: String, syncToken: String?, accessToken: String, now: Date
@@ -161,22 +185,21 @@ public struct CalendarSync: Sendable {
         }
         var items: [GoogleEvent] = []
         while true {
-            let page: Page<GoogleEvent> = try await get(eventsPath(calendarID), query: query, accessToken: accessToken)
+            let page: Page<GoogleEvent> = try await get(eventsURL(calendarID), query: query, accessToken: accessToken)
             items += page.items ?? []
             guard let next = page.nextPageToken else { return (items, page.nextSyncToken) }
             query["pageToken"] = next
         }
     }
 
-    private func get<Item: Decodable>(
-        _ path: String, query: [String: String], accessToken: String
-    ) async throws -> Page<Item> {
-        let base = "https://www.googleapis.com/calendar/v3/"
-        var request = URLRequest(url: URL(string: base + path + "?" + formEncode(query))!)
+    private func get<Response: Decodable>(
+        _ url: String, query: [String: String], accessToken: String, timeout: TimeInterval = 60
+    ) async throws -> Response {
+        var request = URLRequest(url: URL(string: url + "?" + formEncode(query))!, timeoutInterval: timeout)
         request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
         let (data, status) = try await transport(request)
         guard status == 200 else { throw HTTPError(status: status, body: String(decoding: data, as: UTF8.self)) }
-        return try JSONDecoder().decode(Page<Item>.self, from: data)
+        return try JSONDecoder().decode(Response.self, from: data)
     }
 }
 

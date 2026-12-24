@@ -4,6 +4,8 @@ public struct NotificationText: Equatable, Sendable {
     public var title: String
     public var subtitle: String
     public var body: String
+    /// Who `subtitle` names. This is an email address if Google left the name out of the event.
+    public private(set) var person: String?
 
     /// `occurrence` is the next upcoming instance when the change concerns a whole series.
     public init(change: Change, occurrence: GoogleEvent? = nil, emails: Set<String>) {
@@ -13,11 +15,14 @@ public struct NotificationText: Equatable, Sendable {
         switch change.kind {
         case .added:
             if event.isInvited(emails), let organizer = event.organizer {
+                person = organizer.name
                 subtitle = "Invitation from \(organizer.name)"
             } else {
                 subtitle = "New event"
             }
-        case .updated(let differences): subtitle = Self.describe(differences, location: event.location ?? "")
+        case .updated(let differences):
+            if case .reply(let reply) = differences.first { person = reply.name }
+            subtitle = Self.describe(differences, location: event.location ?? "")
         case .cancelled: subtitle = "Canceled"
         }
 

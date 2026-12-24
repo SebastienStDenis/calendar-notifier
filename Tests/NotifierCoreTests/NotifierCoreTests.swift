@@ -486,6 +486,33 @@ private actor FakeGoogle {
     #expect(!queries[2].contains("timeMin"))
 }
 
+@Test func findsNamesInTheDirectory() async throws {
+    let sync = CalendarSync { request in
+        #expect(request.url!.absoluteString.hasPrefix("https://people.googleapis.com/v1/people:searchDirectoryPeople?"))
+        #expect(request.url!.query!.contains("query=ann%40co.com"))
+        #expect(request.timeoutInterval == 5)
+        return (Data("""
+        {"people":[{"names":[{"displayName":"Joann Ray"}],"emailAddresses":[{"value":"ann@co.com.au"}]},
+                   {"names":[{"displayName":"Ann Lee"}],"emailAddresses":[{"value":"Ann@co.com"}]}]}
+        """.utf8), 200)
+    }
+    #expect(try await sync.directoryName(for: "ann@co.com", accessToken: "x") == "Ann Lee")
+
+    let empty = CalendarSync { _ in (Data("{}".utf8), 200) }
+    #expect(try await empty.directoryName(for: "ann@co.com", accessToken: "x") == nil)
+}
+
+@Test func tellsWhoTheTextNames() throws {
+    func person(_ kind: Change.Kind, _ event: GoogleEvent) -> String? {
+        NotificationText(change: Change(kind: kind, event: event), emails: ["me@co.com"]).person
+    }
+    let invitation = try meeting(extra: #","organizer":{"email":"ann@co.com"},"attendees":[{"email":"me@co.com"}]"#)
+    #expect(person(.added, invitation) == "ann@co.com")
+    #expect(person(.updated([.reply(Change.Reply(name: "bo@co.com", status: "accepted"))]), invitation) == "bo@co.com")
+    #expect(person(.updated([.time]), invitation) == nil)
+    #expect(person(.added, try meeting()) == nil)
+}
+
 @Test func revokedSignInIsRecognised() async throws {
     let client = try JSONDecoder().decode(OAuthClient.self, from: Data(#"{"installed":{"client_id":"i","client_secret":"s"}}"#.utf8))
     let auth = GoogleAuth(client: client) { _ in (Data(#"{"error":"invalid_grant"}"#.utf8), 400) }
