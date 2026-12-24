@@ -107,6 +107,23 @@ private struct Simulation {
     #expect(gitHub.status == yours)
 }
 
+@Test func setsAwayOnceYourOwnStatusIsCleared() {
+    var gitHub = Simulation(
+        status: GitHubStatus(emoji: "🎯", message: "Focusing", isBusy: true, end: nil), events: [event(-1, 2)])
+    #expect(gitHub.check() == nil)
+    gitHub.status = nil
+    #expect(gitHub.check() == .setAway(until: hours(2)))
+}
+
+@Test func replacingTheStatusCountsAsTurningOff() {
+    var gitHub = Simulation(events: [event(-1, 2)])
+    gitHub.check()
+    gitHub.status = GitHubStatus(emoji: "🎯", message: "Focusing", isBusy: true, end: nil)
+    gitHub.check()
+    gitHub.status = nil
+    #expect(gitHub.check() == nil)
+}
+
 @Test func setsAwayOnceYourOwnStatusHasEnded() {
     var gitHub = Simulation(
         status: GitHubStatus(emoji: "🎯", message: "Focusing", isBusy: true, end: hours(1)), events: [event(-1, 2)])
@@ -132,10 +149,15 @@ private struct Simulation {
     var gitHub = Simulation(events: [event(-1, 2)])
     gitHub.check()
     gitHub.sync.isOn = false
+    #expect(gitHub.sync.mayHaveStatus(now: now))
     #expect(gitHub.check() == .clear)
-    #expect(gitHub.check() == nil)
+    #expect(!gitHub.sync.mayHaveStatus(now: now))
+    gitHub.sync.isOn = true
+    gitHub.check()
+    gitHub.sync.isOn = false
     gitHub.status = GitHubStatus(emoji: "🎿", message: "Skiing", isBusy: true, end: nil)
     #expect(gitHub.check() == nil)
+    #expect(!gitHub.sync.mayHaveStatus(now: now))
 }
 
 @Test func canTurnBackOnDuringTheEvent() {

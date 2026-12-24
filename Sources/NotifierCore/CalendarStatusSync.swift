@@ -14,17 +14,16 @@ public struct CalendarStatusSync: Codable, Equatable, Sendable {
 
     public var isOn = false {
         didSet {
-            if !isOn {
-                turnedOffAt = nil
-                lastSeen = nil
-            }
+            turnedOffAt = nil
+            lastSeenEnd = nil
         }
     }
-    /// The event you were in when you turned busy off is skipped.
+    /// The event you were in when you cleared or replaced the app's status is skipped.
     private var turnedOffAt: Date?
     /// Ends the app sent to GitHub, including those that got no answer. They tell its status apart from yours.
     private var sentEnds: [Date] = []
-    private var lastSeen: GitHubStatus?
+    /// Set while the app's status is on GitHub.
+    private var lastSeenEnd: Date?
 
     public init() {}
 
@@ -32,16 +31,18 @@ public struct CalendarStatusSync: Codable, Equatable, Sendable {
     public mutating func nextStep(
         status: GitHubStatus?, events: [OutOfOffice], isComplete: Bool, now: Date
     ) -> Step? {
-        guard isOn else { return status.map(isOurs) == true ? .clear : nil }
-        if let lastSeen, lastSeen.isBusy, lastSeen.end ?? .distantFuture > now, status?.isBusy != true {
-            turnedOffAt = now
+        let isOurs = status.map(isOurs) == true
+        guard isOn else {
+            if !isOurs { sentEnds = [] }
+            return isOurs ? .clear : nil
         }
-        lastSeen = status
+        if let lastSeenEnd, lastSeenEnd > now, !isOurs { turnedOffAt = now }
+        lastSeenEnd = isOurs ? status?.end : nil
         if status == nil { sentEnds = [] }
 
         let end = Self.awayEnd(events, now: now, turnedOffAt: turnedOffAt)
         guard let status else { return end.map(Step.setAway) }
-        guard isOurs(status), let statusEnd = status.end else { return nil }
+        guard isOurs, let statusEnd = status.end else { return nil }
         guard let end else { return isComplete ? .clear : nil }
         if Self.isSame(statusEnd, end) || (!isComplete && end < statusEnd) { return nil }
         return .setAway(until: end)
@@ -51,17 +52,19 @@ public struct CalendarStatusSync: Codable, Equatable, Sendable {
 
     public mutating func didSetAway(until end: Date) {
         sentEnds = [end]
-        lastSeen = .away(until: end)
+        lastSeenEnd = end
     }
 
     public mutating func didClear() {
         sentEnds = []
-        lastSeen = nil
+        lastSeenEnd = nil
     }
 
     public mutating func willTurnOff(now: Date) { turnedOffAt = now }
 
     public mutating func willTurnBackOn() { turnedOffAt = nil }
+
+    public func mayHaveStatus(now: Date) -> Bool { sentEnds.contains { $0 > now } }
 
     public func isOurs(_ status: GitHubStatus) -> Bool {
         guard let end = status.end else { return false }

@@ -22,8 +22,7 @@ final class GitHub {
         self.accounts = accounts
         let saved = UserDefaults.standard.data(forKey: "calendarStatusSync")
         calendarSync = saved.flatMap { try? JSONDecoder().decode(CalendarStatusSync.self, from: $0) } ?? CalendarStatusSync()
-        let token = Storage.gitHubToken()
-        client = token.map { GitHubClient(token: $0, transport: Accounts.transport) }
+        client = Storage.gitHubToken().map { GitHubClient(token: $0, transport: Accounts.transport) }
         updateLookups()
     }
 
@@ -71,9 +70,7 @@ final class GitHub {
                 status = current
                 return
             }
-            try await client.clear()
-            calendarSync.didClear()
-            status = nil
+            try await clear(client)
         }
     }
 
@@ -88,7 +85,10 @@ final class GitHub {
     func sync() async {
         if let end = status?.end, end <= .now { status = nil }
         try? await run { [self] client in
-            guard isOn || status != nil else { return }
+            guard isOn || (calendarSync.mayHaveStatus(now: .now) && !isTokenRejected) else {
+                status = nil
+                return
+            }
             let current = try await client.status(now: .now)
             status = current
             let step = calendarSync.nextStep(
@@ -97,9 +97,7 @@ final class GitHub {
             case .setAway(let end):
                 try await setAway(until: end, client)
             case .clear:
-                try await client.clear()
-                calendarSync.didClear()
-                status = nil
+                try await clear(client)
             case nil:
                 if !isOn { status = nil }
             }
@@ -111,6 +109,12 @@ final class GitHub {
         try await client.setAway(until: end)
         calendarSync.didSetAway(until: end)
         status = .away(until: end)
+    }
+
+    private func clear(_ client: GitHubClient) async throws {
+        try await client.clear()
+        calendarSync.didClear()
+        status = nil
     }
 
     private func updateLookups() { accounts.readsOutOfOffice = isOn && client != nil }
