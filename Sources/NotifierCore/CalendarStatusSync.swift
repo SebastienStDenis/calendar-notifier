@@ -37,6 +37,7 @@ public struct CalendarStatusSync: Codable, Equatable, Sendable {
         let isBusy = status?.isBusy == true
         if let lastSeenEnd, lastSeenEnd > now, !isBusy { turnedOffAt = now }
         lastSeenEnd = isBusy ? status?.end ?? .distantFuture : nil
+        if isComplete, Self.busyEnd(events, now: now) == nil { turnedOffAt = nil }
 
         let end = Self.busyEnd(events, now: now, turnedOffAt: turnedOffAt)
         guard isBusy else { return end.map(Step.setBusy) }
@@ -60,7 +61,10 @@ public struct CalendarStatusSync: Codable, Equatable, Sendable {
         lastSeenEnd = nil
     }
 
-    public mutating func willTurnOff(now: Date) { turnedOffAt = now }
+    /// Outside of an event there is nothing to skip, and an event added later may start in the past.
+    public mutating func willTurnOff(_ events: [OutOfOffice], isComplete: Bool, now: Date) {
+        turnedOffAt = isComplete && Self.busyEnd(events, now: now) == nil ? nil : now
+    }
 
     public mutating func willTurnBackOn() { turnedOffAt = nil }
 

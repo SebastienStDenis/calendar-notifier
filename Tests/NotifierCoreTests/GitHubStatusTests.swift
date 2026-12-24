@@ -35,8 +35,8 @@ private struct Simulation {
         return step
     }
 
-    mutating func turnOff(at hour: Double = 0) {
-        sync.willTurnOff(now: hours(hour))
+    mutating func turnOff(at hour: Double = 0, isComplete: Bool = true) {
+        sync.willTurnOff(events, isComplete: isComplete, now: hours(hour))
         status = nil
         sync.didClear()
     }
@@ -69,11 +69,29 @@ private struct Simulation {
     gitHub.check()
     gitHub.events = []
     gitHub.check(isComplete: false)
-    gitHub.turnOff()
+    gitHub.turnOff(isComplete: false)
     gitHub.events = [event(-1, 2)]
     #expect(gitHub.check(at: 1) == nil)
     gitHub.events = [event(24, 27)]
     #expect(gitHub.check(at: 24) == .setBusy(until: hours(27)))
+}
+
+@Test func clearingOutsideAnEventDoesNotSkipOneAddedLater() {
+    var gitHub = Simulation(status: .busy(until: nil), events: [])
+    gitHub.check()
+    gitHub.turnOff()
+    gitHub.events = [event(-1, 2)]
+    #expect(gitHub.check() == .setBusy(until: hours(2)))
+}
+
+@Test func deletingTheSkippedEventDoesNotSkipANewOne() {
+    var gitHub = Simulation(events: [event(-1, 2)])
+    gitHub.check()
+    gitHub.turnOff()
+    gitHub.events = []
+    #expect(gitHub.check() == nil)
+    gitHub.events = [event(-1, 3)]
+    #expect(gitHub.check() == .setBusy(until: hours(3)))
 }
 
 @Test func waitsForAllCalendarsBeforeEndingEarlier() {

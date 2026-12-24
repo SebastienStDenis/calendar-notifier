@@ -104,7 +104,7 @@ final class GitHub {
 
     func clear() async throws {
         try await run { [self] client in
-            calendarSync.willTurnOff(now: .now)
+            calendarSync.willTurnOff(accounts.allOutOfOffice, isComplete: accounts.haveOutOfOffice, now: .now)
             let current = try await client.status(now: .now)
             guard current?.isBusy == true else {
                 status = current
