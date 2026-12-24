@@ -60,13 +60,16 @@ A red dot on the menu bar icon means you need to do something. Click the icon, t
 
 The app can set your GitHub status to "🚪 Away" and busy during your out of office events. Everyone on GitHub can see it.
 
-1. Click the settings button, "Connect GitHub", then "Create Token". GitHub opens with the `user` permission ticked. The app only uses it for your status, but the token can change your whole profile.
-2. Create the token, paste it in the app and click "Connect".
+1. Click the settings button, then "Enable GitHub Status".
+2. Click "Connect to GitHub" at the top of the panel, then "Create Token". GitHub opens with the `user` permission ticked. The app only uses it for your status, but the token can change your whole profile.
+3. Create the token, paste it in the app and click "Connect".
 
 Your GitHub status shows at the top of the panel, with a "Busy" label when busy is on. Click the arrow next to it to clear it. While you are busy, a door shows next to the menu bar icon. The settings button has two more controls:
 
 - **Busy on GitHub:** turn it on or off yourself. If you turn it on, it replaces your current status with "🚪 Away" and stays on until you turn it off. If you turn it off during an out of office event, it stays off for the rest of that event.
 - **Sync GitHub with Calendar:** follow the out of office events on the main calendar of each account. Other events, such as an all-day "Vacation", don't count.
+
+To stop, choose "Disable GitHub Status". This also removes the token from your Mac.
 
 The calendar never replaces a status you set yourself. Your Mac must be awake when an out of office event starts. GitHub clears the status when it ends, even if your Mac is asleep.
 
@@ -113,7 +116,7 @@ Run the tests with `swift test`. They use made-up events and don't contact Googl
 
 ## Remove
 
-1. Click the settings button, then "Manage Accounts", and remove each account. Choose "Disconnect GitHub" and turn off "Open at Login", then quit the app.
+1. Click the settings button, then "Manage Accounts", and remove each account. Choose "Disable GitHub Status" and turn off "Open at Login", then quit the app.
 2. Delete `~/Applications/Calendar Notifier.app` and `~/Library/Application Support/Calendar Notifier`.
 
 ## License

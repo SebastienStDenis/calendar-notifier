@@ -59,9 +59,11 @@ struct Panel: View {
                 Toggle("Busy on GitHub", isOn: Binding(get: { gitHub.isBusy }, set: setBusy))
                 Toggle("Sync GitHub with Calendar", isOn: Binding(
                     get: { gitHub.syncsWithCalendar }, set: { _ in gitHub.toggleSync() }))
-                Button("Disconnect GitHub", action: disconnectGitHub)
+            }
+            if gitHub.isConnected || gitHub.needsToken {
+                Button("Disable GitHub Status", action: disableGitHub)
             } else {
-                Button("Connect GitHub…", action: connectGitHub)
+                Button("Enable GitHub Status", action: gitHub.enable)
             }
             Divider()
             Button("Send Test Notification", action: sendTest).disabled(!notifications.isAllowed)
@@ -81,7 +83,7 @@ struct Panel: View {
     private var sections: some View {
         VStack(alignment: .leading, spacing: 14) {
             if !notifications.isAllowed { redPill("Enable System Notifications", action: openNotificationSettings) }
-            if gitHub.needsNewToken { redPill("Connect to GitHub", action: connectGitHub) }
+            if gitHub.needsToken { redPill("Connect to GitHub", action: connectGitHub) }
             if let status = gitHub.status { statusPill(status) }
             section("Notifications") {
                 types
@@ -295,11 +297,11 @@ struct Panel: View {
     private func connectGitHub() {
         dismiss()
         guard let token = askForGitHubToken() else { return }
-        attempt("Could not connect GitHub") { try await gitHub.connect(token: token) }
+        attempt("Could not connect to GitHub") { try await gitHub.connect(token: token) }
     }
 
-    private func disconnectGitHub() {
-        attempt("Could not clear your GitHub status") { try await gitHub.disconnect() }
+    private func disableGitHub() {
+        attempt("Could not clear your GitHub status") { try await gitHub.disable() }
     }
 
     private func attempt(_ failure: String, _ work: @escaping () async throws -> Void) {

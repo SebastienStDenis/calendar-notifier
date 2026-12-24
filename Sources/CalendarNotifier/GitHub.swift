@@ -4,7 +4,9 @@ import NotifierCore
 @MainActor
 @Observable
 final class GitHub {
-    private(set) var needsNewToken = false
+    private(set) var needsToken: Bool {
+        didSet { UserDefaults.standard.set(needsToken, forKey: "needsGitHubToken") }
+    }
     private(set) var status: GitHubStatus?
 
     private var calendarSync: CalendarStatusSync {
@@ -20,6 +22,7 @@ final class GitHub {
 
     init(accounts: Accounts) {
         self.accounts = accounts
+        needsToken = UserDefaults.standard.bool(forKey: "needsGitHubToken")
         let saved = UserDefaults.standard.data(forKey: "calendarStatusSync")
         calendarSync = saved.flatMap { try? JSONDecoder().decode(CalendarStatusSync.self, from: $0) } ?? CalendarStatusSync()
         let token = Storage.gitHubToken()
@@ -38,6 +41,8 @@ final class GitHub {
         Task { await sync() }
     }
 
+    func enable() { needsToken = true }
+
     func connect(token: String) async throws {
         let client = GitHubClient(token: token, transport: Accounts.transport)
         let status = try await client.status(now: .now)
@@ -46,17 +51,17 @@ final class GitHub {
         self.client = client
         self.status = status
         accounts.readsOutOfOffice = true
-        needsNewToken = false
+        needsToken = false
         await accounts.checkAll()
         await sync()
     }
 
     /// Clears the status only when the calendar set it.
-    func disconnect() async throws {
+    func disable() async throws {
         defer {
             Storage.removeGitHubToken()
             accounts.readsOutOfOffice = false
-            needsNewToken = false
+            needsToken = false
             status = nil
             calendarSync.didClear()
         }
@@ -113,7 +118,7 @@ final class GitHub {
             do {
                 try await work(client)
             } catch {
-                if case GitHubError.tokenRejected = error { needsNewToken = true }
+                if case GitHubError.tokenRejected = error { needsToken = true }
                 throw error
             }
         }
