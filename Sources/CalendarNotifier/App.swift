@@ -40,7 +40,7 @@ private struct MenuBarIcon: View {
     /// The door is part of the image because the menu bar ignores the size of text.
     private static func marked(needsAction: Bool, isBusy: Bool) -> NSImage {
         let door = NSAttributedString(string: "🚪", attributes: [.font: NSFont.systemFont(ofSize: 10)])
-        let size = NSSize(width: plain.size.width + (isBusy ? 3 + door.size().width : 0), height: plain.size.height)
+        let size = NSSize(width: plain.size.width + (isBusy ? door.size().width : 0), height: plain.size.height)
         return NSImage(size: size, flipped: false) { rect in
             plain.draw(in: NSRect(origin: .zero, size: plain.size))
             NSColor.labelColor.set()
@@ -49,7 +49,7 @@ private struct MenuBarIcon: View {
                 NSColor.systemRed.setFill()
                 NSBezierPath(ovalIn: NSRect(x: 10.5, y: 1.5, width: 6, height: 6)).fill()
             }
-            if isBusy { door.draw(at: NSPoint(x: plain.size.width + 3, y: (rect.height - door.size().height) / 2)) }
+            if isBusy { door.draw(at: NSPoint(x: plain.size.width, y: (rect.height - door.size().height) / 2)) }
             return true
         }
     }
