@@ -175,7 +175,7 @@ final class Accounts {
         await notifications.show(
             title: text.title, subtitle: text.subtitle,
             body: [text.body, calendarLine].filter { !$0.isEmpty }.joined(separator: "\n"),
-            link: NotionCalendarLink.url(for: occurrence ?? change.event, accountEmail: email))
+            link: NotionCalendarLink(event: occurrence ?? change.event))
     }
 
     private func accessToken(for email: String) async throws -> String {

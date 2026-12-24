@@ -361,10 +361,14 @@ private func split(
 }
 
 @Test func buildsNotionLink() throws {
-    let url = NotionCalendarLink.url(for: try meeting(title: "A & B"), accountEmail: "me+x@co.com")
-    #expect(url?.absoluteString == "cron://showEvent?accountEmail=me%2Bx%40co.com"
-        + "&endDate=2026-12-24T15%3A30%3A00.000Z&iCalUID=a%40google.com&ref=local.calendar-notifier"
-        + "&startDate=2026-12-24T15%3A00%3A00.000Z&title=A%20%26%20B")
+    let event = try meeting()
+    let id = UUID()
+    let link = NotionCalendarLink(event: event, id: id)
+    #expect(link?.url.absoluteString
+        == "cron://event/a%40google.com?id=\(id.uuidString)&startTime=2026-12-24T15%3A00%3A00.000Z&type=uid")
+    #expect(link?.urlWhenHidden.absoluteString
+        == "cron://showEvent?iCalUID=a%40google.com&startDate=2026-12-24T15%3A00%3A00.000Z")
+    #expect(NotionCalendarLink(event: event)?.url != NotionCalendarLink(event: event)?.url)
 }
 
 @Test func allDayRangeExcludesGoogleEndDate() throws {

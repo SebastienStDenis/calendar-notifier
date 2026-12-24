@@ -40,13 +40,13 @@ struct Panel: View {
                 Divider()
                 Button("Quit") { NSApplication.shared.terminate(nil) }
             } label: {
-                Image(systemName: "ellipsis")
+                Image(systemName: "gearshape").font(.title3)
             }
             .menuIndicator(.hidden)
-            .buttonStyle(.glass)
-            .buttonBorderShape(.circle)
+            .buttonStyle(.plain)
+            .foregroundStyle(.secondary)
             .fixedSize()
-            .accessibilityLabel("More")
+            .accessibilityLabel("Settings")
         }
     }
 
@@ -93,13 +93,13 @@ struct Panel: View {
             Menu {
                 Button("Remove account") { accounts.remove(email) }
             } label: {
-                Image(systemName: "ellipsis")
+                Image(systemName: "gearshape")
             }
             .menuIndicator(.hidden)
             .buttonStyle(.plain)
             .foregroundStyle(.secondary)
             .fixedSize()
-            .accessibilityLabel("Options for \(email)")
+            .accessibilityLabel("Settings for \(email)")
         }
         .padding(.bottom, 4)
     }

@@ -46,7 +46,7 @@ Click the calendar icon in the menu bar.
 
 Below that, tick the calendars you want. Only your main calendar is on at first.
 
-The "..." button has "Open at login" and "Send a test notification". The test shows your next event that has a set time and does not repeat. Click it to check that Notion Calendar opens.
+The settings button at the top has "Open at login" and "Send a test notification". The test shows your next event that has a set time and does not repeat. Click it to check that Notion Calendar opens.
 
 You don't get notifications for events you declined.
 
