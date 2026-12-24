@@ -111,7 +111,7 @@ struct Panel: View {
                     .padding(.vertical, 2)
                     .background(.orange.opacity(0.2), in: .capsule)
             }
-            Button(action: clearStatus) {
+            Button { clear(status) } label: {
                 Image(systemName: "xmark").font(.system(size: 11, weight: .semibold)).frame(width: 24, height: 24)
             }
             .buttonStyle(HoverButtonStyle(shape: AnyShape(.circle)))
@@ -294,8 +294,8 @@ struct Panel: View {
         attempt("Could not set your GitHub status") { try await gitHub.setAway() }
     }
 
-    private func clearStatus() {
-        attempt("Could not clear your GitHub status") { try await gitHub.clear() }
+    private func clear(_ status: GitHubStatus) {
+        attempt("Could not clear your GitHub status") { try await gitHub.clear(status) }
     }
 
     private func connectGitHub() {

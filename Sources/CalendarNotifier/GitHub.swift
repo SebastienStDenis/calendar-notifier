@@ -61,8 +61,7 @@ final class GitHub {
     }
 
     /// Leaves a status you haven't seen yet alone.
-    func clear() async throws {
-        let shown = status
+    func clear(_ shown: GitHubStatus) async throws {
         try await run { [self] client in
             calendarSync.willTurnOff(now: .now)
             let current = try await client.status(now: .now)
