@@ -35,7 +35,8 @@ final class GitHub {
     /// False when the status was set outside this app.
     var isStatusOurs: Bool { status.map(calendarSync.isOurs) == true }
 
-    var canSetAway: Bool { isOn && !needsToken && !isStatusOurs }
+    /// Waits for the calendars, which tell when it should end.
+    var canSetAway: Bool { isOn && !needsToken && !isStatusOurs && accounts.haveOutOfOffice }
 
     func toggle() {
         calendarSync.isOn.toggle()

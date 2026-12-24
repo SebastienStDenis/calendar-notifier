@@ -39,7 +39,7 @@ public struct CalendarStatusSync: Codable, Equatable, Sendable {
         }
         if let lastSeenEnd, lastSeenEnd > now, !isOurs { turnedOffAt = now }
         lastSeenEnd = isOurs ? status?.end ?? .distantFuture : nil
-        if status == nil { sentEnds = [] }
+        if !isOurs { sentEnds = [] }
 
         let end = Self.awayEnd(events, now: now, turnedOffAt: turnedOffAt)
         guard let status else { return end.map(Step.setAway) }

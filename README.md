@@ -71,7 +71,7 @@ Your GitHub status shows at the top of the panel, with a "Busy" label when busy 
 - **Set by the app:** click the arrow to clear it. It stays off for the rest of that event.
 - **Set anywhere else:** it has a dotted outline. The app never changes or clears it by itself.
 
-To set it yourself at any time, click the settings button, then "Set Away on GitHub". It replaces your current status. During an out of office event it ends with the event, otherwise it stays until you clear it.
+While syncing is on, you can also set it yourself: click the settings button, then "Set Away on GitHub". It replaces your current status. During an out of office event it ends with the event, otherwise it stays until you clear it.
 
 Turning off "Sync Away Status to GitHub" clears a status set by the app. Your token stays on your Mac for the next time you turn it on.
 

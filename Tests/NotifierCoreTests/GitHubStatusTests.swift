@@ -123,6 +123,15 @@ private struct Simulation {
     #expect(gitHub.check(at: 11) == nil)
 }
 
+@Test func forgetsItsStatusOnceYouReplaceIt() {
+    var gitHub = Simulation(events: [])
+    gitHub.turnOnByHand()
+    gitHub.status = GitHubStatus(emoji: "🎯", message: "Focusing", isBusy: true, end: nil)
+    gitHub.check()
+    gitHub.status = .away(until: nil)
+    #expect(gitHub.status.map(gitHub.sync.isOurs) == false)
+}
+
 @Test func turningSyncOffClearsWhatYouTurnedOnByHand() {
     var gitHub = Simulation(events: [])
     gitHub.turnOnByHand()
