@@ -37,11 +37,11 @@ struct Panel: View {
 
     private var doneButton: some View {
         Button { animate { isManagingAccounts.wrappedValue = false } } label: {
-            Image(systemName: "checkmark").fontWeight(.semibold).frame(width: 28, height: 28)
+            Image(systemName: "checkmark").font(.title3.weight(.medium)).frame(width: 28, height: 28)
         }
         .buttonStyle(HoverButtonStyle(shape: AnyShape(.circle)))
-        .glassEffect(.regular.interactive(), in: .circle)
-        .padding(.vertical, -6)
+        .glassEffect(in: .circle)
+        .padding(-6)
         .accessibilityLabel("Done")
     }
 
@@ -107,7 +107,7 @@ struct Panel: View {
                                 .foregroundStyle(.secondary)
                                 .lineLimit(1)
                                 .help(status(of: account.email))
-                                .padding(.leading, 32)
+                                .padding(.leading, 7)
                                 .padding(.bottom, 4)
                             ForEach(account.calendars, id: \.id) { calendar in
                                 CalendarRow(calendar: calendar, name: calendar.name == account.email ? "Main Calendar" : calendar.name) { toggle(calendar, in: account) }
@@ -149,7 +149,8 @@ struct Panel: View {
                     .rotationEffect(.degrees(isCollapsed || isManaging ? 0 : 90))
                     .opacity(isManaging ? 0 : 1)
                     .frame(width: 18)
-                Text(email).fontWeight(.medium).lineLimit(1).truncationMode(.middle)
+                // Lowercase text looks lower than the icons beside it.
+                Text(email).fontWeight(.medium).lineLimit(1).truncationMode(.middle).offset(y: -1)
                 Spacer(minLength: 0)
             }
             .padding(6)
@@ -160,20 +161,24 @@ struct Panel: View {
         .allowsHitTesting(!isManaging)
         .accessibilityValue(isCollapsed || isManaging ? "Collapsed" : "Expanded")
         .overlay(alignment: .trailing) {
-            redIcon("arrow.clockwise.circle.fill", "Sign In Again", isShown: needsSignIn && !isManaging, action: addAccount)
+            redIcon("arrow.clockwise", "Sign In Again", isShown: needsSignIn && !isManaging, action: addAccount)
         }
         .overlay(alignment: .leading) {
-            redIcon("minus.circle.fill", "Remove \(email)", isShown: isManaging) { remove(email) }
+            redIcon("minus", "Remove \(email)", isShown: isManaging) { remove(email) }
         }
     }
 
     private func redIcon(_ symbol: String, _ label: String, isShown: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Image(systemName: symbol).font(.title3).foregroundStyle(.white, .red).frame(width: 18)
+            Image(systemName: symbol)
+                .font(.system(size: 10, weight: .bold))
+                .foregroundStyle(.red)
+                .frame(width: 20, height: 20)
+                .background(.red.opacity(0.15), in: .circle)
         }
         .buttonStyle(HoverButtonStyle(shape: AnyShape(.circle)))
         .help(label)
-        .padding(.horizontal, 6)
+        .padding(.horizontal, 5)
         .scaleEffect(isShown ? 1 : 0.5)
         .opacity(isShown ? 1 : 0)
         .disabled(!isShown)
