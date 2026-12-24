@@ -67,6 +67,8 @@ Only out of office events on the main calendar of each account count. Other even
 
 Busy set by the app ends with the event, even if your Mac is asleep.
 
+To set busy yourself, click the settings button, then "Set GitHub Busy". It shows only while you are not busy. During an out of office event it ends with the event. Otherwise it stays until you clear it.
+
 While you are busy on GitHub, a door shows next to the menu bar icon and "Busy" at the top of the panel, even if you set it outside the app. Click the ✕ to clear your status. During an out of office event, the app then leaves it clear for the rest of that event, and the panel shows a button to set it again.
 
 Turn the setting off to hide all of this and stop using GitHub. If the app already set you to busy, that still ends when the event was due to end.

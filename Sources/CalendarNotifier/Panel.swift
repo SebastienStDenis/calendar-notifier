@@ -63,6 +63,7 @@ struct Panel: View {
                 Divider()
             }
             Toggle("Sync GitHub Busy Status to Calendar", isOn: Binding(get: { gitHub.isOn }, set: { _ in toggleGitHub() }))
+            if gitHub.isNotBusy { Button("Set GitHub Busy", action: setBusy).disabled(!gitHub.canSetBusy) }
             Divider()
             Button("Send Test Notification", action: sendTest).disabled(!notifications.isAllowed)
             Toggle("Open at Login", isOn: Binding(get: { settings.opensAtLogin }, set: setOpensAtLogin))
