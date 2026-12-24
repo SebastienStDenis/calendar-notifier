@@ -59,11 +59,11 @@ final class GitHub {
     /// Clears the status only when the calendar set it.
     func disconnect() async throws {
         disconnectCount += 1
+        calendarSync.isOn = false
         defer {
             Storage.removeGitHubToken()
             accounts.readsOutOfOffice = false
             isTokenRejected = false
-            calendarSync.isOn = false
             status = nil
             calendarSync.didClear()
         }
