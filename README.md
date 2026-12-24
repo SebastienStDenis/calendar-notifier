@@ -39,9 +39,9 @@ The first check only saves your current events. You get notifications for change
 
 Click the calendar icon in the menu bar.
 
-- **New Events:** someone invites you or adds an event.
-- **Changes:** the time, location, title, repeat schedule, video call or description changed. Changes to the guest list are not shown.
-- **Canceled:** an event was canceled.
+- **Invitations:** someone invites you or adds an event.
+- **Updates:** the time, location, title, repeat schedule, video call or description changed. Changes to the guest list are not shown.
+- **Cancellations:** an event was canceled.
 - **Replies:** a guest answered an invitation you sent. Each reply gets its own notification.
 
 Below that, tick the calendars you want. Only your main calendar is on at first. Click an account to hide or show its calendars.
