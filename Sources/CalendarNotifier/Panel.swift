@@ -87,7 +87,7 @@ struct Panel: View {
             if gitHub.isBusy {
                 busyPill
             } else if gitHub.isConnected, gitHub.offersBusy {
-                outOfOfficePill
+                outOfOfficeRow
             }
             section("Notifications") {
                 types
@@ -120,28 +120,24 @@ struct Panel: View {
         .glassEffect(in: .capsule)
     }
 
-    private var outOfOfficePill: some View {
+    private var outOfOfficeRow: some View {
         HStack(spacing: 8) {
-            Text("You're out of office")
+            Text("You're out of office").foregroundStyle(.secondary)
             Spacer(minLength: 0)
             Button(action: setBusy) {
                 HStack(spacing: 6) {
-                    Text("Set")
+                    Text("Set").fontWeight(.medium)
                     busyLabel
                 }
-                .padding(.leading, 10)
-                .padding(.trailing, 3)
-                .frame(height: 26)
-                .background(.quaternary, in: .capsule)
+                .padding(.leading, 12)
+                .padding(.trailing, 6)
+                .frame(height: 32)
             }
             .buttonStyle(HoverButtonStyle(shape: AnyShape(.capsule)))
+            .glassEffect(.regular.interactive(), in: .capsule)
             .disabled(!gitHub.canSetBusy)
             .accessibilityLabel("Set GitHub Busy")
         }
-        .padding(.leading, 12)
-        .padding(.trailing, 3)
-        .frame(height: 32)
-        .glassEffect(in: .capsule)
     }
 
     private var busyLabel: some View {
