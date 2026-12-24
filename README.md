@@ -18,7 +18,7 @@ The app only signs in to Google accounts from one company. For any other, first 
 scripts/install.sh
 ```
 
-This runs the tests, builds the app, puts it in `~/Applications` and opens it.
+This builds the app, puts it in `~/Applications` and opens it.
 
 ### 2. Sign in
 
