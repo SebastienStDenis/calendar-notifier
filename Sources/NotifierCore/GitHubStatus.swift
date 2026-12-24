@@ -14,7 +14,7 @@ public struct GitHubStatus: Equatable, Sendable {
         self.end = end
     }
 
-    public static func busy(until end: Date) -> GitHubStatus {
+    public static func busy(until end: Date?) -> GitHubStatus {
         GitHubStatus(emoji: "🚪", message: "", isBusy: true, end: end)
     }
 }
@@ -51,7 +51,7 @@ public struct GitHubClient: Sendable {
 
     private struct Body: Encodable {
         var query: String
-        var variables: [String: String]
+        var variables: [String: String?]
     }
 
     private let token: String
@@ -74,8 +74,8 @@ public struct GitHubClient: Sendable {
             emoji: emoji, message: status.message ?? "", isBusy: status.indicatesLimitedAvailability, end: end)
     }
 
-    public func setBusy(until end: Date) async throws {
-        let variables = ["emoji": ":door:", "end": ISO8601DateFormatter().string(from: end)]
+    public func setBusy(until end: Date?) async throws {
+        let variables = ["emoji": ":door:", "end": end.map { ISO8601DateFormatter().string(from: $0) }]
         try await send("""
             mutation($emoji: String, $end: DateTime) {
               changeUserStatus(input: {emoji: $emoji, message: "", limitedAvailability: true, expiresAt: $end}) {
@@ -90,7 +90,7 @@ public struct GitHubClient: Sendable {
     }
 
     @discardableResult
-    private func send(_ query: String, variables: [String: String] = [:]) async throws -> Response.Result? {
+    private func send(_ query: String, variables: [String: String?] = [:]) async throws -> Response.Result? {
         var request = URLRequest(url: URL(string: "https://api.github.com/graphql")!, timeoutInterval: 10)
         request.httpMethod = "POST"
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")

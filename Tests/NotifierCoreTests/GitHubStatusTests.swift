@@ -236,6 +236,14 @@ func turningOffBusySetElsewhereSkipsTheCurrentEvent(status: GitHubStatus?) {
     }.setBusy(until: hours(2))
 }
 
+@Test func sendsAStatusWithoutAnEnd() async throws {
+    try await GitHubClient(token: "t") { request in
+        let body = try JSONSerialization.jsonObject(with: request.httpBody!) as! [String: Any]
+        #expect((body["variables"] as! [String: Any])["end"] is NSNull)
+        return (Data(#"{"data":{"changeUserStatus":{"clientMutationId":null}}}"#.utf8), 200)
+    }.setBusy(until: nil)
+}
+
 @Test(arguments: [
     (#"{"data":null,"errors":[{"type":"INSUFFICIENT_SCOPES","message":"no"}]}"#, 200, true),
     (#"{"message":"Bad credentials"}"#, 401, true),

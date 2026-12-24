@@ -39,8 +39,10 @@ final class GitHub {
 
     var isBusy: Bool { isOn && status?.isBusy == true }
 
+    var isNotBusy: Bool { isOn && isConnected && !isBusy }
+
     /// You are out of office, but the app won't set busy by itself.
-    var offersBusy: Bool { isOn && isConnected && !isBusy && needsYouToSetBusy }
+    var offersBusy: Bool { isNotBusy && needsYouToSetBusy }
 
     var isOn: Bool { calendarSync.isOn }
 
@@ -105,7 +107,7 @@ final class GitHub {
         }
     }
 
-    /// Ends with the event you are in.
+    /// Ends with the event you are in. Outside of one, it has no end.
     func setBusy() async throws {
         try await run { [self] client in
             let current = try await client.status(now: .now)
@@ -113,8 +115,12 @@ final class GitHub {
                 status = current
                 return
             }
-            guard let end = CalendarStatusSync.busyEnd(accounts.allOutOfOffice, now: .now) else { return }
             calendarSync.willTurnBackOn()
+            guard let end = CalendarStatusSync.busyEnd(accounts.allOutOfOffice, now: .now) else {
+                try await client.setBusy(until: nil)
+                status = .busy(until: nil)
+                return
+            }
             try await setBusy(until: end, client)
         }
     }
