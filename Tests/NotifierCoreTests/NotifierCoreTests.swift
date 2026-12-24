@@ -180,6 +180,72 @@ private func split(
     #expect(detect([try meeting(extra: #","organizer":{"email":"me@home.com"}"#)]).isEmpty)
 }
 
+@Test func cancelledOccurrenceBeforeASplitIsReported() throws {
+    let march = "RRULE:FREQ=WEEKLY;UNTIL=20270304T045959Z"
+    let later = try meeting(id: "s_R20270304T150000", title: "Renamed", start: "2027-03-04T15:00:00Z",
+                            end: "2027-03-04T15:30:00Z", extra: #","recurrence":["RRULE:FREQ=WEEKLY"]"#)
+    let cancelled = try event(#"{"id":"s_1","status":"cancelled"\#(editedOccurrence)}"#)
+    #expect(detect([try series(rule: march), later, cancelled], since: [try series()]).map(\.event.id)
+        == ["s_1", "s_R20270304T150000"])
+    #expect(Set(detect([try series(rule: march), cancelled], since: [try series()]).map(\.event.id)) == ["s", "s_1"])
+}
+
+@Test func undoingASavedSplitIsNotACancellation() throws {
+    let undone = try event(#"{"id":"s_R20261224T150000","status":"cancelled"}"#)
+    let changes = detect([try series(), undone], since: [try series(rule: shortened), try split()])
+    #expect(!changes.contains { $0.kind == .cancelled })
+    #expect(detect([undone], since: [try series(rule: shortened), try split()]).map(\.kind) == [.cancelled])
+}
+
+@Test func undoingASecondSplitIsNotACancellation() throws {
+    let second = "s_R20261224T150000"
+    let first = "s_R20261210T150000"
+    let saved = [try series(rule: "RRULE:FREQ=WEEKLY;UNTIL=20261210T045959Z"), try series(id: first, rule: shortened), try split()]
+    let undone = try event(#"{"id":"\#(second)","status":"cancelled"}"#)
+    #expect(!detect([try series(id: first), undone], since: saved).contains { $0.kind == .cancelled })
+    let bothUndone = [try series(), try event(#"{"id":"\#(first)","status":"cancelled"}"#), undone]
+    #expect(!detect(bothUndone, since: saved).contains { $0.kind == .cancelled })
+}
+
+@Test func undoingASplitDoesNotReportRestoredOccurrencesAsNew() throws {
+    let saved = [try series(rule: shortened), try split(), try event(#"{"id":"s_1","status":"cancelled"\#(editedOccurrence)}"#)]
+    let restored = [try series(), try event(#"{"id":"s_R20261224T150000","status":"cancelled"}"#),
+                    try meeting(id: "s_1", title: "Weekly", extra: editedOccurrence)]
+    #expect(!detect(restored, since: saved).contains { $0.kind == .added })
+}
+
+@Test func allDaySplitHidesOccurrencesGoogleReplaces() throws {
+    func allDay(_ id: String, _ title: String, _ start: String, _ end: String, _ rule: String) throws -> GoogleEvent {
+        try event("""
+        {"id":"\(id)","summary":"\(title)","start":{"date":"\(start)"},"end":{"date":"\(end)"},"recurrence":["RRULE:FREQ=WEEKLY\(rule)"]}
+        """)
+    }
+    let cancelled = try event("""
+    {"id":"s_1","status":"cancelled","recurringEventId":"s","originalStartTime":{"date":"2026-12-24"}}
+    """)
+    let changes = detect([
+        try allDay("s", "Weekly", "2026-01-01", "2026-01-02", ";UNTIL=20261223"),
+        try allDay("s_R20261224", "Renamed", "2026-12-24", "2026-12-25", ""), cancelled,
+    ], since: [try allDay("s", "Weekly", "2026-01-01", "2026-01-02", "")])
+    #expect(changes.map(\.event.id) == ["s_R20261224"])
+}
+
+@Test func splitDayIsComparedOnlyWhenBothRulesUseTheStartDate() throws {
+    func yearly(_ id: String, _ day: String) throws -> GoogleEvent {
+        try meeting(id: id, start: "\(day)T15:00:00Z", end: "\(day)T15:30:00Z", extra: #","recurrence":["RRULE:FREQ=YEARLY"]"#)
+    }
+    #expect(detect([try yearly("s_R20270115T150000", "2027-01-18")], since: [try yearly("s", "2026-01-15")]).count == 1)
+    #expect(detect([try split(rule: "RRULE:FREQ=MONTHLY")], since: [try series()]).map(\.kind) == [.updated([.recurrence])])
+}
+
+@Test func splitMovedPastALaterSplitKeepsItsOwnHistory() throws {
+    let later = try meeting(id: "s_R20270107T150000", title: "C", start: "2027-01-07T15:00:00Z", end: "2027-01-07T15:30:00Z",
+                            extra: #","recurrence":["RRULE:FREQ=WEEKLY"]"#)
+    let moved = try meeting(id: "s_R20261231T150000", title: "Weekly", start: "2027-01-08T15:00:00Z", end: "2027-01-08T15:30:00Z",
+                            extra: #","recurrence":["RRULE:FREQ=WEEKLY"]"#)
+    #expect(detect([moved], since: [try series(), later]).isEmpty)
+}
+
 @Test func seriesWithoutANextDateDoesNotShowAnOldOne() throws {
     #expect(NotificationText(change: Change(kind: .added, event: try series()), emails: []).subtitle == "Repeating event")
 }

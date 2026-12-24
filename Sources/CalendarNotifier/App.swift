@@ -64,7 +64,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
             entry.submenu?.addItem(.separator())
             entry.submenu?.addItem(.sectionHeader(title: "Calendars"))
             for calendar in account.calendars {
-                entry.submenu?.addItem(item(
+                entry.submenu?.addItem(checkbox(
                     calendar.name, #selector(toggleCalendar), value: [account.email, calendar.id], isOn: calendar.isOn))
             }
             entry.submenu?.addItem(.separator())
@@ -78,7 +78,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         types.submenu = NSMenu()
         for type in NotificationType.allCases {
             if type == .organizedByMe { types.submenu?.addItem(.separator()) }
-            types.submenu?.addItem(item(
+            types.submenu?.addItem(checkbox(
                 type.label, #selector(toggleType), value: type.rawValue, isOn: Storage.enabledTypes.contains(type)))
         }
         menu.addItem(types)
@@ -93,6 +93,22 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         item.target = self
         item.representedObject = value
         item.state = isOn ? .on : .off
+        return item
+    }
+
+    /// A menu closes when a normal item is clicked, but stays open for a control inside it.
+    private func checkbox(_ title: String, _ action: Selector, value: Any, isOn: Bool) -> NSMenuItem {
+        let button = NSButton(checkboxWithTitle: title, target: self, action: action)
+        button.font = .menuFont(ofSize: 0)
+        button.state = isOn ? .on : .off
+        button.sizeToFit()
+        button.setFrameOrigin(NSPoint(x: 14, y: 3))
+        let row = NSView(frame: NSRect(x: 0, y: 0, width: button.frame.width + 28, height: button.frame.height + 6))
+        row.addSubview(button)
+
+        let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+        item.representedObject = value
+        item.view = row
         return item
     }
 
@@ -111,8 +127,8 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if let email = sender.representedObject as? String { accounts?.remove(email) }
     }
 
-    @objc private func toggleCalendar(_ sender: NSMenuItem) {
-        guard let ids = sender.representedObject as? [String] else { return }
+    @objc private func toggleCalendar(_ sender: NSButton) {
+        guard let ids = sender.enclosingMenuItem?.representedObject as? [String] else { return }
         do {
             try accounts?.toggleCalendar(ids[1], email: ids[0])
         } catch {
@@ -121,8 +137,8 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
         Task { await accounts?.checkAll() }
     }
 
-    @objc private func toggleType(_ sender: NSMenuItem) {
-        guard let type = (sender.representedObject as? String).flatMap(NotificationType.init) else { return }
+    @objc private func toggleType(_ sender: NSButton) {
+        guard let type = (sender.enclosingMenuItem?.representedObject as? String).flatMap(NotificationType.init) else { return }
         Storage.enabledTypes.formSymmetricDifference([type])
     }
 
@@ -156,6 +172,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func quit() { NSApplication.shared.terminate(nil) }
 
     private func showAlert(_ title: String, _ text: String) {
+        statusItem?.menu?.cancelTracking()
         let alert = NSAlert()
         alert.messageText = title
         alert.informativeText = text

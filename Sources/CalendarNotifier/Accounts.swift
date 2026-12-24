@@ -17,7 +17,8 @@ final class Accounts {
     private var isChecking = false
     private var shouldCheckAgain = false
     /// The same event can be on several calendars. One notification is enough.
-    private var shownThisRound: Set<String> = []
+    private var recentlyShown: [String: (calendar: String, date: Date)] = [:]
+    private var unsavedAccounts: Set<String> = []
 
     init(client: OAuthClient, notifications: Notifications) {
         let transport: Transport = { request in
@@ -43,7 +44,7 @@ final class Accounts {
         expiredSignIns.remove(email)
         if !states.contains(where: { $0.email == email }) {
             let account = AccountState(email: email)
-            try Storage.save(account)
+            try save(account)
             states.append(account)
         }
         await checkAll()
@@ -62,7 +63,7 @@ final class Accounts {
         guard let account = states.firstIndex(where: { $0.email == email }),
               let calendar = states[account].calendars.firstIndex(where: { $0.id == id }) else { return }
         states[account].calendars[calendar].toggle()
-        try Storage.save(states[account])
+        try save(states[account])
     }
 
     func checkAll() async {
@@ -74,13 +75,13 @@ final class Accounts {
         defer { isChecking = false }
         repeat {
             shouldCheckAgain = false
-            shownThisRound = []
+            recentlyShown = recentlyShown.filter { $0.value.date > .now - 180 }
             for state in states { await check(state.email) }
         } while shouldCheckAgain
     }
 
     func showTest() async -> Bool {
-        shownThisRound = []
+        recentlyShown = [:]
         let upcoming = states.flatMap { state in
             state.calendars.flatMap { calendar in
                 calendar.events.values
@@ -94,6 +95,12 @@ final class Accounts {
         return true
     }
 
+    private func save(_ account: AccountState) throws {
+        unsavedAccounts.insert(account.email)
+        try Storage.save(account)
+        unsavedAccounts.remove(account.email)
+    }
+
     private func check(_ email: String) async {
         do {
             let token = try await accessToken(for: email)
@@ -101,7 +108,7 @@ final class Accounts {
             guard let index = states.firstIndex(where: { $0.email == email }) else { return }
             let before = states[index].calendars
             states[index].update(with: list)
-            if states[index].calendars != before { try Storage.save(states[index]) }
+            if states[index].calendars != before { try save(states[index]) }
 
             var failed: [String] = []
             for calendar in states[index].calendars where calendar.isOn {
@@ -139,8 +146,8 @@ final class Accounts {
               states[account].calendars[index].isOn,
               states[account].calendars[index].syncToken == calendar.syncToken else { return }
         states[account].calendars[index] = synced
-        let needsSave = calendar.syncToken == nil || synced.events != calendar.events
-        let saved = Result { if needsSave { try Storage.save(states[account]) } }
+        let needsSave = unsavedAccounts.contains(email) || calendar.syncToken == nil || synced.events != calendar.events
+        let saved = Result { if needsSave { try save(states[account]) } }
 
         for change in changes {
             var occurrence: GoogleEvent?
@@ -159,7 +166,9 @@ final class Accounts {
     private func show(_ change: Change, occurrence: GoogleEvent?, calendar: SavedCalendar, email: String) async {
         let text = NotificationText(change: change, occurrence: occurrence, emails: emails)
         let key = [change.event.iCalUID ?? change.event.id, text.title, text.subtitle, text.body].joined(separator: "\n")
-        guard shownThisRound.insert(key).inserted else { return }
+        let source = "\(email)\n\(calendar.id)"
+        if let shown = recentlyShown[key], shown.calendar != source { return }
+        recentlyShown[key] = (source, .now)
 
         let calendarLine = calendar.isPrimary ? "" : "Calendar: \(calendar.name)"
         await notifications.show(

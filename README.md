@@ -41,7 +41,7 @@ All settings are in the menu.
 
 - **Calendars:** open your account's menu and tick the ones you want. Only your main calendar is on at first.
 - **Notify me about:** tick the types of change you want.
-- **Include events I organize:** off at first, so you don't get notifications for your own edits.
+- **New, changed or cancelled events I organize:** off at first, so you don't get notifications for your own edits. Guest replies to your events don't need this, only "Guest replies".
 - **Open at login:** starts the app when you log in.
 - **Send a test notification:** shows your next event that does not repeat. Click it to check that Notion Calendar opens.
 

@@ -14,7 +14,7 @@ public enum NotificationType: String, CaseIterable, Sendable {
         case .replies: return "Guest replies"
         case .recurrence: return "Repeat schedule changes"
         case .cancelled: return "Cancelled events"
-        case .organizedByMe: return "Include events I organize"
+        case .organizedByMe: return "New, changed or cancelled events I organize"
         }
     }
 }

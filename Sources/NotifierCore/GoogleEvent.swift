@@ -143,10 +143,7 @@ public struct GoogleEvent: Codable, Equatable, Sendable {
     }
 
     func hasEnded(by now: Date) -> Bool {
-        if let recurrence {
-            guard let until = Self.untilDate(in: recurrence) else { return false }
-            return until < now
-        }
+        if isSeries { return seriesEnd < now }
         guard let end else { return false }
         return end.date <= now
     }
@@ -163,11 +160,11 @@ public struct GoogleEvent: Codable, Equatable, Sendable {
         }
     }
 
-    /// The parts of the start time that stay the same for every occurrence.
-    /// The day of the month counts only when a monthly rule doesn't name its own days.
-    var repeatingTime: DateComponents? {
-        let isPlainMonthly = openEndedRecurrence.contains { $0.contains("FREQ=MONTHLY") && !$0.contains("BY") }
-        return start?.components(isPlainMonthly ? [.day, .hour, .minute] : [.hour, .minute])
+    var seriesEnd: Date { recurrence.flatMap(Self.untilDate) ?? .distantFuture }
+
+    /// True when the rule names no days, so the start date decides them.
+    func repeatsOnStartDate(_ frequency: String) -> Bool {
+        openEndedRecurrence.contains { $0.contains("FREQ=\(frequency)") && !$0.contains("BY") }
     }
 
     func occurrence(id: String, at start: EventTime) -> GoogleEvent {
@@ -175,6 +172,7 @@ public struct GoogleEvent: Codable, Equatable, Sendable {
         copy.id = id
         copy.recurringEventId = self.id
         copy.recurrence = nil
+        copy.originalStartTime = start
         copy.start = start
         copy.end = start.advanced(by: duration)
         return copy
@@ -193,6 +191,8 @@ public struct GoogleEvent: Codable, Equatable, Sendable {
             return formatter.date(from: value)
         }
         formatter.dateFormat = "yyyyMMdd"
-        return formatter.date(from: value).flatMap { Calendar.current.date(byAdding: .day, value: 1, to: $0) }
+        return formatter.date(from: value)
+            .flatMap { Calendar.current.date(byAdding: .day, value: 1, to: $0) }?
+            .addingTimeInterval(-1)
     }
 }
