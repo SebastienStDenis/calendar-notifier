@@ -35,11 +35,6 @@ private struct Simulation {
         return step
     }
 
-    mutating func turnOn() {
-        status = .away(until: nil)
-        sync.didSetAway(until: nil)
-    }
-
     mutating func turnOff(at hour: Double = 0) {
         sync.willTurnOff(now: hours(hour))
         status = nil
@@ -70,7 +65,9 @@ private struct Simulation {
 }
 
 @Test func turningOffIsRememberedUntilTheCalendarLoads() {
-    var gitHub = Simulation(status: .away(until: nil), events: [])
+    var gitHub = Simulation(events: [event(-1, 2)])
+    gitHub.check()
+    gitHub.events = []
     gitHub.check(isComplete: false)
     gitHub.turnOff()
     gitHub.events = [event(-1, 2)]
@@ -87,14 +84,6 @@ private struct Simulation {
     #expect(gitHub.check() == .setAway(until: hours(3)))
 }
 
-@Test func turningOffAlsoSkipsAfterBeingOnByHand() {
-    var gitHub = Simulation(events: [event(-1, 2)])
-    gitHub.turnOn()
-    gitHub.check()
-    gitHub.turnOff()
-    #expect(gitHub.check() == nil)
-}
-
 @Test func clearingOnGitHubCountsAsTurningOff() {
     var gitHub = Simulation(events: [event(-1, 2), event(2, 3)])
     gitHub.check()
@@ -103,16 +92,10 @@ private struct Simulation {
     #expect(gitHub.check(at: 2) == .setAway(until: hours(3)))
 }
 
-@Test func turningOnOutlastsTheEvent() {
-    var gitHub = Simulation(events: [event(1, 2)])
-    gitHub.turnOn()
-    for hour in [0, 1, 1.5, 2, 9] { #expect(gitHub.check(at: hour) == nil) }
-    #expect(gitHub.status == .away(until: nil))
-}
-
 @Test(arguments: [
     GitHubStatus(emoji: "🎯", message: "Focusing", isBusy: false, end: nil),
     GitHubStatus(emoji: "🚪", message: "Away", isBusy: true, end: hours(9)),
+    GitHubStatus(emoji: "🚪", message: "Away", isBusy: true, end: nil),
     GitHubStatus(emoji: "🎿", message: "Skiing", isBusy: true, end: hours(2)),
 ]) func leavesYourOwnStatusAlone(_ yours: GitHubStatus) {
     var gitHub = Simulation(events: [event(-1, 2)])
@@ -145,15 +128,33 @@ private struct Simulation {
     #expect(gitHub.check() == .setAway(until: hours(2)))
 }
 
-@Test func doesNothingWhenSyncIsOff() {
+@Test func turningSyncOffClearsOnlyItsOwnStatus() {
     var gitHub = Simulation(events: [event(-1, 2)])
+    gitHub.check()
     gitHub.sync.isOn = false
+    #expect(gitHub.check() == .clear)
     #expect(gitHub.check() == nil)
+    gitHub.status = GitHubStatus(emoji: "🎿", message: "Skiing", isBusy: true, end: nil)
+    #expect(gitHub.check() == nil)
+}
+
+@Test func canTurnBackOnDuringTheEvent() {
+    var gitHub = Simulation(events: [event(-1, 2)])
+    gitHub.check()
+    gitHub.turnOff()
+    #expect(CalendarStatusSync.awayEnd(gitHub.events, now: now) == hours(2))
+    gitHub.sync.willTurnBackOn()
+    #expect(gitHub.check() == .setAway(until: hours(2)))
+    #expect(CalendarStatusSync.awayEnd(gitHub.events, now: hours(2)) == nil)
+}
+
+@Test func turningSyncBackOnStartsOver() {
+    var gitHub = Simulation(events: [event(-1, 2)])
+    gitHub.check()
+    gitHub.turnOff()
+    gitHub.sync.isOn = false
     gitHub.sync.isOn = true
     #expect(gitHub.check() == .setAway(until: hours(2)))
-    gitHub.sync.isOn = false
-    gitHub.events = []
-    #expect(gitHub.check() == nil)
 }
 
 @Test func readsTheStatus() async throws {
@@ -178,15 +179,15 @@ private struct Simulation {
     ) == GitHubStatus(emoji: ":octocat:", message: "", isBusy: false, end: nil))
 }
 
-@Test(arguments: [hours(2), nil]) func sendsTheStatus(until end: Date?) async throws {
+@Test func sendsTheStatus() async throws {
     try await GitHubClient(token: "t") { request in
         let body = try JSONSerialization.jsonObject(with: request.httpBody!) as! [String: Any]
         let variables = body["variables"] as! [String: String]
         #expect(variables["message"] == "Away")
         #expect(variables["emoji"] == "🚪")
-        #expect(variables["end"] == (end == nil ? nil : "2026-12-23T14:00:00Z"))
+        #expect(variables["end"] == "2026-12-23T14:00:00Z")
         return (Data(#"{"data":{"changeUserStatus":{"clientMutationId":null}}}"#.utf8), 200)
-    }.setAway(until: end)
+    }.setAway(until: hours(2))
 }
 
 @Test(arguments: [

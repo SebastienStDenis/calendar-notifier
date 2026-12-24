@@ -53,8 +53,6 @@ enum Storage {
 
     static func saveGitHubToken(_ token: String) throws { try write(token, to: gitHubTokenFile) }
 
-    static func removeGitHubToken() { try? FileManager.default.removeItem(at: gitHubTokenFile) }
-
     private static func write(_ token: String, to file: URL) throws {
         try FileManager.default.createDirectory(
             at: tokensFolder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])

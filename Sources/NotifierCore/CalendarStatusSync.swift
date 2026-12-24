@@ -5,14 +5,21 @@ public struct OutOfOffice: Equatable, Sendable {
     public var end: Date
 }
 
-/// Decides when out of office events change the GitHub status. What you set or clear yourself always wins.
+/// Decides when out of office events change the GitHub status. A status set elsewhere always wins.
 public struct CalendarStatusSync: Codable, Equatable, Sendable {
     public enum Step: Equatable, Sendable {
         case setAway(until: Date)
         case clear
     }
 
-    public var isOn = false
+    public var isOn = false {
+        didSet {
+            if !isOn {
+                turnedOffAt = nil
+                lastSeen = nil
+            }
+        }
+    }
     /// The event you were in when you turned busy off is skipped.
     private var turnedOffAt: Date?
     /// Ends the app sent to GitHub, including those that got no answer. They tell its status apart from yours.
@@ -25,14 +32,14 @@ public struct CalendarStatusSync: Codable, Equatable, Sendable {
     public mutating func nextStep(
         status: GitHubStatus?, events: [OutOfOffice], isComplete: Bool, now: Date
     ) -> Step? {
+        guard isOn else { return status.map(isOurs) == true ? .clear : nil }
         if let lastSeen, lastSeen.isBusy, lastSeen.end ?? .distantFuture > now, status?.isBusy != true {
             turnedOffAt = now
         }
         lastSeen = status
         if status == nil { sentEnds = [] }
-        guard isOn else { return nil }
 
-        let end = awayEnd(events, now: now)
+        let end = Self.awayEnd(events, now: now, turnedOffAt: turnedOffAt)
         guard let status else { return end.map(Step.setAway) }
         guard isOurs(status), let statusEnd = status.end else { return nil }
         guard let end else { return isComplete ? .clear : nil }
@@ -42,8 +49,8 @@ public struct CalendarStatusSync: Codable, Equatable, Sendable {
 
     public mutating func willSetAway(until end: Date) { sentEnds.append(end) }
 
-    public mutating func didSetAway(until end: Date?) {
-        sentEnds = end.map { [$0] } ?? []
+    public mutating func didSetAway(until end: Date) {
+        sentEnds = [end]
         lastSeen = .away(until: end)
     }
 
@@ -54,13 +61,15 @@ public struct CalendarStatusSync: Codable, Equatable, Sendable {
 
     public mutating func willTurnOff(now: Date) { turnedOffAt = now }
 
+    public mutating func willTurnBackOn() { turnedOffAt = nil }
+
     public func isOurs(_ status: GitHubStatus) -> Bool {
         guard let end = status.end else { return false }
         return status == .away(until: end) && sentEnds.contains { Self.isSame($0, end) }
     }
 
     /// Events that touch or overlap count as one.
-    private func awayEnd(_ events: [OutOfOffice], now: Date) -> Date? {
+    public static func awayEnd(_ events: [OutOfOffice], now: Date, turnedOffAt: Date? = nil) -> Date? {
         var end = now
         for event in events.sorted(by: { $0.start < $1.start }) where event.start <= end {
             if let turnedOffAt, event.start <= turnedOffAt, event.end > turnedOffAt { continue }
