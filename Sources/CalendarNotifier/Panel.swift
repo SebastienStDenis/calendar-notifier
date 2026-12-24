@@ -7,6 +7,7 @@ struct Panel: View {
     let settings: Settings
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    private let isManagingAccounts = State(initialValue: false)
 
     var body: some View {
         VStack(spacing: 0) {
@@ -23,40 +24,45 @@ struct Panel: View {
             settings.refreshOpensAtLogin()
             await notifications.refreshPermission()
         }
+        .onDisappear { isManagingAccounts.wrappedValue = false }
     }
 
     private var header: some View {
         HStack {
             Text("Calendar Notifier").font(.headline)
             Spacer()
-            Menu {
-                Button("Add Google Account", action: addAccount)
-                if !accounts.states.isEmpty {
-                    Menu("Remove Account") {
-                        ForEach(accounts.states, id: \.email) { account in
-                            Menu(account.email) {
-                                Button("Remove", role: .destructive) { remove(account.email) }
-                            }
-                        }
-                    }
-                }
-                Divider()
-                Button("Send Test Notification", action: sendTest).disabled(!notifications.isAllowed)
-                Toggle("Open at Login", isOn: Binding(get: { settings.opensAtLogin }, set: setOpensAtLogin))
-                Divider()
-                if let date = accounts.lastChecked {
-                    Text("Last checked at \(date.formatted(date: .omitted, time: .shortened))")
-                }
-                Button("Quit Calendar Notifier") { NSApplication.shared.terminate(nil) }
-            } label: {
-                Image(systemName: "gearshape").font(.title3).frame(width: 28, height: 28)
-            }
-            .menuIndicator(.hidden)
-            .buttonStyle(HoverButtonStyle(shape: AnyShape(.circle), iconColor: .primary))
-            .fixedSize()
-            .padding(-6)
-            .accessibilityLabel("Settings")
+            if isManagingAccounts.wrappedValue { doneButton } else { settingsMenu }
         }
+    }
+
+    private var doneButton: some View {
+        Button { animate { isManagingAccounts.wrappedValue = false } } label: {
+            Image(systemName: "checkmark").fontWeight(.semibold).frame(width: 28, height: 28)
+        }
+        .buttonStyle(HoverButtonStyle(shape: AnyShape(.circle)))
+        .glassEffect(.regular.interactive(), in: .circle)
+        .padding(.vertical, -6)
+        .accessibilityLabel("Done")
+    }
+
+    private var settingsMenu: some View {
+        Menu {
+            if !accounts.states.isEmpty {
+                Button("Manage Accounts") { animate { isManagingAccounts.wrappedValue = true } }
+                Divider()
+            }
+            Button("Send Test Notification", action: sendTest).disabled(!notifications.isAllowed)
+            Toggle("Open at Login", isOn: Binding(get: { settings.opensAtLogin }, set: setOpensAtLogin))
+            Divider()
+            Button("Quit Calendar Notifier") { NSApplication.shared.terminate(nil) }
+        } label: {
+            Image(systemName: "gearshape").font(.title3).frame(width: 28, height: 28)
+        }
+        .menuIndicator(.hidden)
+        .buttonStyle(HoverButtonStyle(shape: AnyShape(.circle), iconColor: .primary))
+        .fixedSize()
+        .padding(-6)
+        .accessibilityLabel("Settings")
     }
 
     private var sections: some View {
@@ -83,77 +89,104 @@ struct Panel: View {
 
     private var enableNotifications: some View {
         Button(action: openNotificationSettings) {
-            Text("Enable System Notifications").fontWeight(.medium).frame(maxWidth: .infinity).padding(8).redCapsule()
-        }
-        .buttonStyle(HoverButtonStyle(shape: AnyShape(.capsule)))
-    }
-
-    private var signInAgain: some View {
-        Button(action: addAccount) {
-            Text("Sign In Again")
-                .font(.caption.weight(.medium))
-                .padding(.horizontal, 8)
-                .padding(.vertical, 2)
-                .redCapsule()
+            Text("Enable System Notifications").fontWeight(.medium).frame(maxWidth: .infinity).padding(8)
+                .foregroundStyle(.red).background(.red.opacity(0.15), in: .capsule)
         }
         .buttonStyle(HoverButtonStyle(shape: AnyShape(.capsule)))
     }
 
     private var accountList: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            if accounts.states.isEmpty {
-                Button(action: addAccount) {
-                    HStack(spacing: 8) {
-                        Image(systemName: "plus").foregroundStyle(.secondary).frame(width: 18)
-                        Text("Add Google Account").fontWeight(.medium)
-                        Spacer(minLength: 0)
-                    }
-                    .padding(6)
-                }
-                .buttonStyle(HoverButtonStyle())
-            }
-            ForEach(accounts.states, id: \.email) { account in
-                VStack(alignment: .leading, spacing: 0) {
-                    accountHeader(account.email)
-                    if !settings.collapsedAccounts.contains(account.email) {
-                        ForEach(account.calendars, id: \.id) { calendar in
-                            CalendarRow(calendar: calendar, name: calendar.name == account.email ? "Main Calendar" : calendar.name) { toggle(calendar, in: account) }
+        VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 6) {
+                ForEach(accounts.states, id: \.email) { account in
+                    VStack(alignment: .leading, spacing: 0) {
+                        accountHeader(account.email)
+                        VStack(alignment: .leading, spacing: 0) {
+                            Text(status(of: account.email))
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                                .help(status(of: account.email))
+                                .padding(.leading, 32)
+                                .padding(.bottom, 4)
+                            ForEach(account.calendars, id: \.id) { calendar in
+                                CalendarRow(calendar: calendar, name: calendar.name == account.email ? "Main Calendar" : calendar.name) { toggle(calendar, in: account) }
+                            }
                         }
+                        .unfolded(!isManagingAccounts.wrappedValue && !settings.collapsedAccounts.contains(account.email))
                     }
                 }
-                .clipped()
             }
+            addAccountRow
+                .padding(.top, accounts.states.isEmpty ? 0 : 6)
+                .unfolded(isManagingAccounts.wrappedValue || accounts.states.isEmpty)
         }
         .padding(6)
         .glassEffect(in: .rect(cornerRadius: 16))
     }
 
-    @ViewBuilder
-    private func accountHeader(_ email: String) -> some View {
-        let isCollapsed = settings.collapsedAccounts.contains(email)
-        Button { animate { settings.toggleCollapsed(email) } } label: {
+    private var addAccountRow: some View {
+        Button(action: addAccount) {
             HStack(spacing: 8) {
-                Image(systemName: "chevron.right")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.secondary)
-                    .rotationEffect(.degrees(isCollapsed ? 0 : 90))
-                    .frame(width: 18)
-                Text(email).fontWeight(.medium).lineLimit(1).truncationMode(.middle)
+                Image(systemName: "plus").foregroundStyle(.secondary).frame(width: 18)
+                Text("Add Google Account").fontWeight(.medium)
                 Spacer(minLength: 0)
             }
             .padding(6)
         }
         .buttonStyle(HoverButtonStyle())
-        .accessibilityValue(isCollapsed ? "Collapsed" : "Expanded")
-        Group {
-            if accounts.needsSignIn(email) {
-                signInAgain
-            } else if let problem = accounts.problems[email] {
-                Text(problem).font(.caption).foregroundStyle(.secondary).lineLimit(1).help(problem)
+    }
+
+    private func accountHeader(_ email: String) -> some View {
+        let isManaging = isManagingAccounts.wrappedValue
+        let isCollapsed = settings.collapsedAccounts.contains(email)
+        let needsSignIn = accounts.needsSignIn(email)
+        return Button { animate { settings.toggleCollapsed(email) } } label: {
+            HStack(spacing: 8) {
+                Image(systemName: "chevron.right")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                    .rotationEffect(.degrees(isCollapsed || isManaging ? 0 : 90))
+                    .opacity(isManaging ? 0 : 1)
+                    .frame(width: 18)
+                Text(email).fontWeight(.medium).lineLimit(1).truncationMode(.middle)
+                Spacer(minLength: 0)
             }
+            .padding(6)
+            .padding(.trailing, needsSignIn ? 26 : 0)
         }
-        .padding(.leading, 32)
-        .padding(.bottom, 5)
+        .buttonStyle(HoverButtonStyle())
+        .disabled(isManaging)
+        .allowsHitTesting(!isManaging)
+        .accessibilityValue(isCollapsed || isManaging ? "Collapsed" : "Expanded")
+        .overlay(alignment: .trailing) {
+            redIcon("arrow.clockwise.circle.fill", "Sign In Again", isShown: needsSignIn && !isManaging, action: addAccount)
+        }
+        .overlay(alignment: .leading) {
+            redIcon("minus.circle.fill", "Remove \(email)", isShown: isManaging) { remove(email) }
+        }
+    }
+
+    private func redIcon(_ symbol: String, _ label: String, isShown: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol).font(.title3).foregroundStyle(.white, .red).frame(width: 18)
+        }
+        .buttonStyle(HoverButtonStyle(shape: AnyShape(.circle)))
+        .help(label)
+        .padding(.horizontal, 6)
+        .scaleEffect(isShown ? 1 : 0.5)
+        .opacity(isShown ? 1 : 0)
+        .disabled(!isShown)
+        .allowsHitTesting(isShown)
+        .accessibilityHidden(!isShown)
+        .accessibilityLabel(label)
+    }
+
+    private func status(of email: String) -> String {
+        if let problem = accounts.problems[email] { return problem }
+        guard let date = accounts.lastChecked[email] else { return "Not checked yet" }
+        let isToday = Calendar.current.isDateInToday(date)
+        return "Last checked \(date.formatted(date: isToday ? .omitted : .abbreviated, time: .shortened))"
     }
 
     private func animate(_ change: () -> Void) {
@@ -184,6 +217,7 @@ struct Panel: View {
         animate {
             accounts.remove(email)
             if settings.collapsedAccounts.contains(email) { settings.toggleCollapsed(email) }
+            if accounts.states.isEmpty { isManagingAccounts.wrappedValue = false }
         }
     }
 
@@ -312,8 +346,13 @@ private struct HoverLabel: View {
 }
 
 private extension View {
-    func redCapsule() -> some View {
-        foregroundStyle(.red).background(.red.opacity(0.15), in: .capsule)
+    func unfolded(_ isUnfolded: Bool) -> some View {
+        fixedSize(horizontal: false, vertical: true)
+            .frame(height: isUnfolded ? nil : 0, alignment: .top)
+            .clipped()
+            .opacity(isUnfolded ? 1 : 0)
+            .disabled(!isUnfolded)
+            .accessibilityHidden(!isUnfolded)
     }
 }
 

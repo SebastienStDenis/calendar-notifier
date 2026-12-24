@@ -6,7 +6,7 @@ import NotifierCore
 final class Accounts {
     private(set) var states = Storage.loadAccounts()
     private(set) var problems: [String: String] = [:]
-    private(set) var lastChecked: Date?
+    private(set) var lastChecked: [String: Date] = [:]
 
     private var emails: Set<String> { Set(states.map(\.email)) }
 
@@ -64,7 +64,7 @@ final class Accounts {
         accessTokens[email] = nil
         expiredSignIns.remove(email)
         problems[email] = nil
-        if states.isEmpty { lastChecked = nil }
+        lastChecked[email] = nil
         Storage.remove(email)
     }
 
@@ -86,9 +86,6 @@ final class Accounts {
             shouldCheckAgain = false
             recentlyShown = recentlyShown.filter { $0.value.date > .now - 180 }
             for state in states { await check(state.email) }
-            if !shouldCheckAgain, !states.isEmpty, states.allSatisfy({ problems[$0.email] == nil && !needsSignIn($0.email) }) {
-                lastChecked = .now
-            }
         } while shouldCheckAgain
     }
 
@@ -129,11 +126,14 @@ final class Accounts {
                     failed.append(calendar.name)
                 }
             }
+            guard states.contains(where: { $0.email == email }) else { return }
             expiredSignIns.remove(email)
             problems[email] = failed.isEmpty ? nil : "Could not check: \(failed.joined(separator: ", "))"
+            if failed.isEmpty { lastChecked[email] = .now }
         } catch where !states.contains(where: { $0.email == email }) {
             // The account was removed while Google was answering.
         } catch AuthError.signInExpired {
+            problems[email] = nil
             if expiredSignIns.insert(email).inserted {
                 await notifications.show(
                     title: "Sign in again",
