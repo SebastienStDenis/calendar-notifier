@@ -89,6 +89,13 @@ final class GitHub {
         await checkCalendarsAndSync()
     }
 
+    /// Also turns syncing off, so that the app does not ask you to connect again.
+    func disconnect() async {
+        Storage.removeGitHubToken()
+        client = nil
+        if isOn { await toggle() }
+    }
+
     func cancelConnecting() {
         signInTask?.cancel()
         signInTask = nil
