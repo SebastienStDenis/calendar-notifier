@@ -21,6 +21,7 @@ public struct CalendarStatusSync: Codable, Equatable, Sendable {
     /// The event you were in when you cleared or replaced the app's status is skipped.
     private var turnedOffAt: Date?
     /// Ends the app sent to GitHub, including those that got no answer. They tell its status apart from yours.
+    /// `distantFuture` stands for no end, which is how you set it by hand.
     private var sentEnds: [Date] = []
     /// Set while the app's status is on GitHub.
     private var lastSeenEnd: Date?
@@ -37,7 +38,7 @@ public struct CalendarStatusSync: Codable, Equatable, Sendable {
             return isOurs ? .clear : nil
         }
         if let lastSeenEnd, lastSeenEnd > now, !isOurs { turnedOffAt = now }
-        lastSeenEnd = isOurs ? status?.end : nil
+        lastSeenEnd = isOurs ? status?.end ?? .distantFuture : nil
         if status == nil { sentEnds = [] }
 
         let end = Self.awayEnd(events, now: now, turnedOffAt: turnedOffAt)
@@ -48,11 +49,11 @@ public struct CalendarStatusSync: Codable, Equatable, Sendable {
         return .setAway(until: end)
     }
 
-    public mutating func willSetAway(until end: Date) { sentEnds.append(end) }
+    public mutating func willSetAway(until end: Date?) { sentEnds.append(end ?? .distantFuture) }
 
-    public mutating func didSetAway(until end: Date) {
-        sentEnds = [end]
-        lastSeenEnd = end
+    public mutating func didSetAway(until end: Date?) {
+        sentEnds = [end ?? .distantFuture]
+        lastSeenEnd = end ?? .distantFuture
     }
 
     public mutating func didClear() {
@@ -67,8 +68,7 @@ public struct CalendarStatusSync: Codable, Equatable, Sendable {
     public func mayHaveStatus(now: Date) -> Bool { sentEnds.contains { $0 > now } }
 
     public func isOurs(_ status: GitHubStatus) -> Bool {
-        guard let end = status.end else { return false }
-        return status == .away(until: end) && sentEnds.contains { Self.isSame($0, end) }
+        status == .away(until: status.end) && sentEnds.contains { Self.isSame($0, status.end ?? .distantFuture) }
     }
 
     /// Events that touch or overlap count as one.

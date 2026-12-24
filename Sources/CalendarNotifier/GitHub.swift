@@ -35,10 +35,10 @@ final class GitHub {
     /// False when the status was set outside this app.
     var isStatusOurs: Bool { status.map(calendarSync.isOurs) == true }
 
-    /// During an event, when the status was cleared or set outside this app.
-    var canSetAway: Bool { isOn && !needsToken && !isStatusOurs && awayEnd != nil }
+    var canSetAway: Bool { isOn && !needsToken && !isStatusOurs }
 
-    private var awayEnd: Date? { CalendarStatusSync.awayEnd(accounts.allOutOfOffice, now: .now) }
+    /// Nil outside of events.
+    var awayEnd: Date? { CalendarStatusSync.awayEnd(accounts.allOutOfOffice, now: .now) }
 
     func toggle() {
         calendarSync.isOn.toggle()
@@ -74,9 +74,10 @@ final class GitHub {
         }
     }
 
-    func setAway() async throws {
+    /// Without an end, it stays until you undo it.
+    func setAway(until end: Date?) async throws {
         try await run { [self] client in
-            guard isOn, let end = awayEnd else { return }
+            guard isOn else { return }
             calendarSync.willTurnBackOn()
             try await setAway(until: end, client)
         }
@@ -104,7 +105,7 @@ final class GitHub {
         }
     }
 
-    private func setAway(until end: Date, _ client: GitHubClient) async throws {
+    private func setAway(until end: Date?, _ client: GitHubClient) async throws {
         calendarSync.willSetAway(until: end)
         try await client.setAway(until: end)
         calendarSync.didSetAway(until: end)

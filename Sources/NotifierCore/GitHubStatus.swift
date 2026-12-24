@@ -14,7 +14,7 @@ public struct GitHubStatus: Codable, Equatable, Sendable {
         self.end = end
     }
 
-    public static func away(until end: Date) -> GitHubStatus {
+    public static func away(until end: Date?) -> GitHubStatus {
         GitHubStatus(emoji: "🚪", message: "Away", isBusy: true, end: end)
     }
 }
@@ -78,11 +78,10 @@ public struct GitHubClient: Sendable {
         return GitHubStatus(emoji: emoji, message: message, isBusy: status.indicatesLimitedAvailability, end: end)
     }
 
-    public func setAway(until end: Date) async throws {
+    public func setAway(until end: Date?) async throws {
         let away = GitHubStatus.away(until: end)
-        let variables = [
-            "emoji": away.emoji, "message": away.message, "end": ISO8601DateFormatter().string(from: end),
-        ]
+        var variables = ["emoji": away.emoji, "message": away.message]
+        variables["end"] = end.map { ISO8601DateFormatter().string(from: $0) }
         try await send("""
             mutation($emoji: String, $message: String, $end: DateTime) {
               changeUserStatus(input: {emoji: $emoji, message: $message, limitedAvailability: true, expiresAt: $end}) {

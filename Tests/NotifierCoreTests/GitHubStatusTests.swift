@@ -35,6 +35,12 @@ private struct Simulation {
         return step
     }
 
+    mutating func turnOnByHand() {
+        sync.willSetAway(until: nil)
+        status = .away(until: nil)
+        sync.didSetAway(until: nil)
+    }
+
     mutating func turnOff(at hour: Double = 0) {
         sync.willTurnOff(now: hours(hour))
         status = nil
@@ -105,6 +111,23 @@ private struct Simulation {
     gitHub.events = []
     #expect(gitHub.check(at: 1.5) == nil)
     #expect(gitHub.status == yours)
+}
+
+@Test func turningOnByHandOutlastsTheEvent() {
+    var gitHub = Simulation(events: [event(1, 2), event(10, 12)])
+    gitHub.turnOnByHand()
+    for hour in [0, 1, 1.5, 2, 9] { #expect(gitHub.check(at: hour) == nil) }
+    #expect(gitHub.status.map(gitHub.sync.isOurs) == true)
+    gitHub.check(at: 10)
+    gitHub.turnOff(at: 10)
+    #expect(gitHub.check(at: 11) == nil)
+}
+
+@Test func turningSyncOffClearsWhatYouTurnedOnByHand() {
+    var gitHub = Simulation(events: [])
+    gitHub.turnOnByHand()
+    gitHub.sync.isOn = false
+    #expect(gitHub.check() == .clear)
 }
 
 @Test func setsAwayOnceYourOwnStatusIsCleared() {
@@ -201,15 +224,15 @@ private struct Simulation {
     ) == GitHubStatus(emoji: ":octocat:", message: "", isBusy: false, end: nil))
 }
 
-@Test func sendsTheStatus() async throws {
+@Test(arguments: [hours(2), nil]) func sendsTheStatus(until end: Date?) async throws {
     try await GitHubClient(token: "t") { request in
         let body = try JSONSerialization.jsonObject(with: request.httpBody!) as! [String: Any]
         let variables = body["variables"] as! [String: String]
         #expect(variables["message"] == "Away")
         #expect(variables["emoji"] == "🚪")
-        #expect(variables["end"] == "2026-12-23T14:00:00Z")
+        #expect(variables["end"] == (end == nil ? nil : "2026-12-23T14:00:00Z"))
         return (Data(#"{"data":{"changeUserStatus":{"clientMutationId":null}}}"#.utf8), 200)
-    }.setAway(until: hours(2))
+    }.setAway(until: end)
 }
 
 @Test(arguments: [
