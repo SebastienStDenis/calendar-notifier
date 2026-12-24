@@ -225,10 +225,10 @@ struct Panel: View {
     private var gitHubAccount: some View {
         HStack(spacing: 8) {
             redIcon("minus", "Disconnect GitHub", isShown: true, action: disconnectGitHub).frame(width: 18, height: 16)
-            Image(nsImage: Self.gitHubIcon).accessibilityLabel("GitHub")
-            Text(gitHub.accountName ?? "GitHub").fontWeight(.medium).lineLimit(1).truncationMode(.middle).offset(y: -1)
-                // Evens out the gaps around the logo: the minus button is wider than its frame, and text starts with a little space.
-                .padding(.leading, -1.5)
+            HStack(spacing: 4) {
+                Image(nsImage: Self.gitHubIcon).resizable().frame(width: 14, height: 14).accessibilityLabel("GitHub")
+                Text(gitHub.accountName ?? "GitHub").fontWeight(.medium).lineLimit(1).truncationMode(.middle).offset(y: -1)
+            }
             Spacer(minLength: 0)
         }
         .padding(12)
