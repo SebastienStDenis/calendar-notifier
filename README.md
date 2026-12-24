@@ -54,27 +54,21 @@ To add or remove accounts, choose "Manage Accounts". Click the checkmark when yo
 
 You don't get notifications for events you declined.
 
-A red dot on the menu bar icon means you need to do something. Click the icon, then "Enable System Notifications" or the red refresh icon next to an account to sign in again, or "Connect to GitHub".
+A red dot on the menu bar icon means you need to do something. Click the icon, then "Enable System Notifications" or the red refresh icon next to an account to sign in again, or "Connect to GitHub" if you turned on "Set GitHub Busy When Out of Office".
 
 ### GitHub status
 
-The app can set your GitHub status to "🚪 Away" and busy during your out of office events. Everyone on GitHub can see it.
+The app can set your GitHub status to busy, with a 🚪 and no text. It replaces the emoji and text you had. Everyone on GitHub can see it.
 
-1. Click the settings button, then "Sync Away Status to GitHub".
-2. Click "Connect to GitHub" at the top of the panel, then "Create Token". GitHub opens with the `user` permission ticked. The app only uses it for your status, but the token can change your whole profile.
-3. Create the token, paste it in the app and click "Connect".
+1. Click the settings button, then "Connect to GitHub".
+2. Click "Copy & Open GitHub", paste the code on GitHub and allow access. The app connects a few seconds later. It only changes your status, but GitHub has no smaller permission than your whole profile.
+3. To set busy by itself during your out of office events, turn on "Set GitHub Busy When Out of Office" in the same menu.
 
-Only out of office events on the main calendar of each account count. Other events, such as an all-day "Vacation", don't. Your Mac must be awake when the event starts. GitHub clears the status when it ends, even if your Mac is asleep.
+Only out of office events on the main calendar of each account count. Other events, such as an all-day "Vacation", don't. Your Mac must be awake when the event starts. Going out of office replaces a GitHub status that is not busy. If you are already busy, the app leaves your status alone.
 
-Your GitHub status shows at the top of the panel, with a "Busy" label when busy is on. While you are busy, a door shows next to the menu bar icon.
+You can also click the settings button, then "Set GitHub Busy". Busy set by the app during an out of office event ends with the event, even if your Mac is asleep. Otherwise it stays until you clear it.
 
-A dotted outline means you set the status outside the app. The app never changes or clears it by itself.
-
-Click the ✕ to clear your status. During an out of office event, the app then leaves it clear for the rest of that event.
-
-While syncing is on, you can also set it yourself: click the settings button, then "Set Away on GitHub". It replaces your current status. During an out of office event it ends with the event, otherwise it stays until you clear it.
-
-Turning off "Sync Away Status to GitHub" clears a status set by the app. Your token stays on your Mac for the next time you turn it on.
+While you are busy on GitHub, a door shows next to the menu bar icon and "Busy" at the top of the panel, even if you set it outside the app. Click the ✕ to clear your status. During an out of office event, the app then leaves it clear for the rest of that event, and the panel shows a button to set it again. The button also shows during events when "Set GitHub Busy When Out of Office" is off.
 
 ### Events you organize
 
@@ -95,7 +89,7 @@ scripts/install.sh
 
 Your account and settings are kept.
 
-Your Google sign-in and GitHub token are saved in `~/Library/Application Support/Calendar Notifier/Tokens`. Only your Mac user can open that folder, but other apps you run can read it too. Early versions used the Keychain. When you update from one of those, your Mac asks for your password once for each account. Enter it and choose "Always Allow" so the app can move the sign-in and delete the old copy.
+Your Google and GitHub sign-ins are saved in `~/Library/Application Support/Calendar Notifier/Tokens`. Only your Mac user can open that folder, but other apps you run can read it too. Early versions used the Keychain. When you update from one of those, your Mac asks for your password once for each account. Enter it and choose "Always Allow" so the app can move the sign-in and delete the old copy.
 
 ## Work on the code
 
@@ -119,7 +113,7 @@ Run the tests with `swift test`. They use made-up events and don't contact Googl
 
 ## Remove
 
-1. Click the settings button, then "Manage Accounts", and remove each account. Turn off "Sync Away Status to GitHub" and "Open at Login", then quit the app.
+1. Click the settings button, then "Manage Accounts", and remove each account. Turn off "Open at Login", then quit the app.
 2. Delete `~/Applications/Calendar Notifier.app` and `~/Library/Application Support/Calendar Notifier`.
 
 ## License

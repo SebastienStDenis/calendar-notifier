@@ -7,9 +7,7 @@ final class Accounts {
     private(set) var states = Storage.loadAccounts()
     private(set) var problems: [String: String] = [:]
     private(set) var lastChecked: [String: Date] = [:]
-    var readsOutOfOffice = false {
-        didSet { if !readsOutOfOffice { outOfOffice = [:] } }
-    }
+    var readsOutOfOffice = false
     private var outOfOffice: [String: [OutOfOffice]] = [:]
 
     private var emails: Set<String> { Set(states.map(\.email)) }

@@ -1,6 +1,6 @@
 import Foundation
 
-public struct GitHubStatus: Codable, Equatable, Sendable {
+public struct GitHubStatus: Equatable, Sendable {
     public var emoji: String
     public var message: String
     public var isBusy: Bool
@@ -14,8 +14,8 @@ public struct GitHubStatus: Codable, Equatable, Sendable {
         self.end = end
     }
 
-    public static func away(until end: Date?) -> GitHubStatus {
-        GitHubStatus(emoji: "🚪", message: "Away", isBusy: true, end: end)
+    public static func busy(until end: Date?) -> GitHubStatus {
+        GitHubStatus(emoji: "🚪", message: "", isBusy: true, end: end)
     }
 }
 
@@ -25,7 +25,7 @@ public enum GitHubError: Error, LocalizedError {
 
     public var errorDescription: String? {
         switch self {
-        case .tokenRejected: return "GitHub did not accept the token. It needs the \"user\" permission."
+        case .tokenRejected: return "GitHub did not accept the sign-in. Connect to GitHub again."
         case .failed(let reason): return "GitHub had a problem: \(reason)"
         }
     }
@@ -38,7 +38,6 @@ public struct GitHubClient: Sendable {
             var message: String
         }
         struct Status: Decodable {
-            var emoji: String?
             var emojiHTML: String?
             var message: String?
             var indicatesLimitedAvailability: Bool
@@ -65,26 +64,22 @@ public struct GitHubClient: Sendable {
 
     public func status(now: Date) async throws -> GitHubStatus? {
         let result = try await send(
-            "query { viewer { status { emoji emojiHTML message indicatesLimitedAvailability expiresAt } } }")
+            "query { viewer { status { emojiHTML message indicatesLimitedAvailability expiresAt } } }")
         guard let status = result?.viewer?.status else { return nil }
         let end = status.expiresAt.flatMap { ISO8601DateFormatter().date(from: $0) }
         if let end, end <= now { return nil }
-        let character = (status.emojiHTML ?? "")
+        let emoji = (status.emojiHTML ?? "")
             .replacing(/<[^>]*>/, with: "").trimmingCharacters(in: .whitespacesAndNewlines)
-        // GitHub's own emoji, such as :octocat:, are images.
-        let emoji = character.isEmpty ? status.emoji ?? "" : character
-        let message = status.message ?? ""
-        if emoji.isEmpty, message.isEmpty, !status.indicatesLimitedAvailability { return nil }
-        return GitHubStatus(emoji: emoji, message: message, isBusy: status.indicatesLimitedAvailability, end: end)
+        return GitHubStatus(
+            emoji: emoji, message: status.message ?? "", isBusy: status.indicatesLimitedAvailability, end: end)
     }
 
-    public func setAway(until end: Date?) async throws {
-        let away = GitHubStatus.away(until: end)
-        var variables = ["emoji": away.emoji, "message": away.message]
+    public func setBusy(until end: Date?) async throws {
+        var variables = ["emoji": GitHubStatus.busy(until: end).emoji]
         variables["end"] = end.map { ISO8601DateFormatter().string(from: $0) }
         try await send("""
-            mutation($emoji: String, $message: String, $end: DateTime) {
-              changeUserStatus(input: {emoji: $emoji, message: $message, limitedAvailability: true, expiresAt: $end}) {
+            mutation($emoji: String, $end: DateTime) {
+              changeUserStatus(input: {emoji: $emoji, message: "", limitedAvailability: true, expiresAt: $end}) {
                 clientMutationId
               }
             }
