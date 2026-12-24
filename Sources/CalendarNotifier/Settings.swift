@@ -6,6 +6,7 @@ import ServiceManagement
 @Observable
 final class Settings {
     private(set) var enabledTypes: Set<NotificationType>
+    private(set) var collapsedAccounts = Set(UserDefaults.standard.stringArray(forKey: "collapsedAccounts") ?? [])
     private(set) var opensAtLogin = false
 
     init() {
@@ -18,6 +19,11 @@ final class Settings {
         enabledTypes.formSymmetricDifference([type])
         let off = Set(NotificationType.allCases).subtracting(enabledTypes)
         UserDefaults.standard.set(off.map(\.rawValue).sorted(), forKey: "typesTurnedOff")
+    }
+
+    func toggleCollapsed(_ email: String) {
+        collapsedAccounts.formSymmetricDifference([email])
+        UserDefaults.standard.set(collapsedAccounts.sorted(), forKey: "collapsedAccounts")
     }
 
     func refreshOpensAtLogin() { opensAtLogin = SMAppService.mainApp.status == .enabled }

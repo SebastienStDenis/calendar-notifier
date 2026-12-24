@@ -5,6 +5,7 @@ struct Panel: View {
     let accounts: Accounts
     let notifications: Notifications
     let settings: Settings
+    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -17,8 +18,8 @@ struct Panel: View {
                 .buttonStyle(.glassProminent)
                 .controlSize(.large)
             } else {
-                types
-                calendars
+                section("Notifications") { types }
+                section("Accounts") { calendars }
             }
         }
         .padding(16)
@@ -50,6 +51,16 @@ struct Panel: View {
         }
     }
 
+    private func section(_ title: String, @ViewBuilder content: () -> some View) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title)
+                .font(.subheadline.weight(.medium))
+                .foregroundStyle(.secondary)
+                .accessibilityAddTraits(.isHeader)
+            content()
+        }
+    }
+
     private var notificationsOff: some View {
         Button {
             NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension")!)
@@ -64,10 +75,14 @@ struct Panel: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 ForEach(accounts.states, id: \.email) { account in
-                    VStack(alignment: .leading, spacing: 2) {
+                    VStack(alignment: .leading, spacing: 6) {
                         accountHeader(account.email)
-                        ForEach(account.calendars, id: \.id) { calendar in
-                            CalendarRow(calendar: calendar, name: calendar.name == account.email ? "Main calendar" : calendar.name) { toggle(calendar, in: account) }
+                        if !settings.collapsedAccounts.contains(account.email) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                ForEach(account.calendars, id: \.id) { calendar in
+                                    CalendarRow(calendar: calendar, name: calendar.name == account.email ? "Main calendar" : calendar.name) { toggle(calendar, in: account) }
+                                }
+                            }
                         }
                     }
                 }
@@ -81,27 +96,40 @@ struct Panel: View {
     }
 
     private func accountHeader(_ email: String) -> some View {
-        HStack {
-            VStack(alignment: .leading, spacing: 1) {
-                Text(email).fontWeight(.medium).lineLimit(1).truncationMode(.middle)
-                Text(accounts.statusText[email] ?? "Not checked yet").font(.caption).foregroundStyle(.secondary)
+        let isCollapsed = settings.collapsedAccounts.contains(email)
+        return HStack {
+            Button { settings.toggleCollapsed(email) } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: "chevron.right")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                        .rotationEffect(.degrees(isCollapsed ? 0 : 90))
+                        .animation(.smooth(duration: 0.2), value: isCollapsed)
+                        .frame(width: 18)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(email).fontWeight(.medium).lineLimit(1).truncationMode(.middle)
+                        Text(accounts.statusText[email] ?? "Not checked yet").font(.caption).foregroundStyle(.secondary)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .contentShape(.rect)
             }
-            Spacer()
+            .buttonStyle(.plain)
+            .accessibilityValue(isCollapsed ? "Collapsed" : "Expanded")
             if accounts.needsSignIn(email) {
                 Button("Sign in again", action: addAccount).controlSize(.small)
             }
-            Menu {
-                Button("Remove account") { accounts.remove(email) }
-            } label: {
-                Image(systemName: "gearshape")
+            Button { remove(email) } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 11, weight: .semibold))
+                    .frame(width: 26, height: 26)
+                    .background(.quaternary, in: .circle)
+                    .contentShape(.circle)
             }
-            .menuIndicator(.hidden)
             .buttonStyle(.plain)
             .foregroundStyle(.secondary)
-            .fixedSize()
-            .accessibilityLabel("Settings for \(email)")
+            .accessibilityLabel("Remove \(email)")
         }
-        .padding(.bottom, 4)
     }
 
     private var types: some View {
@@ -134,7 +162,21 @@ struct Panel: View {
         }
     }
 
+    private func remove(_ email: String) {
+        dismiss()
+        let alert = NSAlert()
+        alert.messageText = "Remove \(email)?"
+        alert.informativeText = "You will stop getting notifications for this account."
+        alert.addButton(withTitle: "Remove").hasDestructiveAction = true
+        alert.addButton(withTitle: "Cancel")
+        NSApplication.shared.activate()
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        accounts.remove(email)
+        if settings.collapsedAccounts.contains(email) { settings.toggleCollapsed(email) }
+    }
+
     private func sendTest() {
+        dismiss()
         guard notifications.isAllowed else {
             return showAlert("Notifications are off", "Turn them on for Calendar Notifier in System Settings.")
         }
@@ -191,7 +233,7 @@ private struct TypeTile: View {
                     .background(isOn ? AnyShapeStyle(.tint) : AnyShapeStyle(.quaternary), in: .circle)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(type.label).fontWeight(.medium).lineLimit(1)
-                    Text(isOn ? "On" : "Off").font(.caption).foregroundStyle(.secondary)
+                    Text(isOn ? "Enabled" : "Disabled").font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer(minLength: 0)
             }

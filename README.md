@@ -44,7 +44,7 @@ Click the calendar icon in the menu bar.
 - **Cancelled:** an event was cancelled.
 - **Replies:** a guest answered an invitation you sent.
 
-Below that, tick the calendars you want. Only your main calendar is on at first.
+Below that, tick the calendars you want. Only your main calendar is on at first. Click an account to hide or show its calendars.
 
 The settings button at the top has "Open at login" and "Send a test notification". The test shows your next event that has a set time and does not repeat. Click it to check that Notion Calendar opens.
 
@@ -89,5 +89,5 @@ Run the tests with `swift test`. They use made-up events and don't contact Googl
 
 ## Remove
 
-1. Choose "Remove account" for each account, turn off "Open at login", then quit the app.
+1. Click the x next to each account and choose "Remove", turn off "Open at login", then quit the app.
 2. Delete `~/Applications/Calendar Notifier.app` and `~/Library/Application Support/Calendar Notifier`.
