@@ -4,7 +4,6 @@ import NotifierCore
 @MainActor
 @Observable
 final class GitHub {
-    private(set) var isConnected: Bool
     private(set) var needsNewToken = false
     private(set) var status: GitHubStatus?
 
@@ -25,9 +24,10 @@ final class GitHub {
         calendarSync = saved.flatMap { try? JSONDecoder().decode(CalendarStatusSync.self, from: $0) } ?? CalendarStatusSync()
         let token = Storage.gitHubToken()
         client = token.map { GitHubClient(token: $0, transport: Accounts.transport) }
-        isConnected = token != nil
         accounts.readsOutOfOffice = isConnected
     }
+
+    var isConnected: Bool { client != nil }
 
     var isBusy: Bool { status?.isBusy == true }
 
@@ -45,7 +45,6 @@ final class GitHub {
         try Storage.saveGitHubToken(token)
         self.client = client
         self.status = status
-        isConnected = true
         accounts.readsOutOfOffice = true
         needsNewToken = false
         await accounts.checkAll()
@@ -56,7 +55,7 @@ final class GitHub {
     func disconnect() async throws {
         defer {
             Storage.removeGitHubToken()
-            isConnected = false
+            client = nil
             accounts.readsOutOfOffice = false
             needsNewToken = false
             status = nil
@@ -70,7 +69,7 @@ final class GitHub {
     }
 
     func setBusy(_ isBusy: Bool) async throws {
-        if !isBusy { calendarSync.willTurnOff(now: .now) }
+        if !isBusy, self.isBusy { calendarSync.willTurnOff(now: .now) }
         try await run { [self] client in
             if isBusy {
                 try await client.setAway(until: nil)

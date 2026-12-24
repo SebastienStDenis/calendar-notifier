@@ -168,6 +168,10 @@ private struct Simulation {
     ) == nil)
     #expect(try await read(#"{"emojiHTML":null,"message":"","indicatesLimitedAvailability":false,"expiresAt":null}"#) == nil)
     #expect(try await read("null") == nil)
+    let image = #"<div><img class=\"emoji\" alt=\":octocat:\" src=\"octocat.png\"></div>"#
+    #expect(try await read(
+        #"{"emoji":":octocat:","emojiHTML":"\#(image)","message":"","indicatesLimitedAvailability":false,"expiresAt":null}"#
+    ) == GitHubStatus(emoji: ":octocat:", message: "", isBusy: false, end: nil))
 }
 
 @Test(arguments: [hours(2), nil]) func sendsTheStatus(until end: Date?) async throws {

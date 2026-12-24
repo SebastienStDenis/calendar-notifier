@@ -106,7 +106,7 @@ struct Panel: View {
         let text = "\(status.emoji) \(status.message)".trimmingCharacters(in: .whitespaces)
         return HStack(spacing: 8) {
             Image(nsImage: Self.gitHubIcon).accessibilityLabel("GitHub status")
-            Text(text).fontWeight(.medium).lineLimit(1).truncationMode(.tail).help(text)
+            Text(text).fontWeight(.medium).lineLimit(1).help(text)
             Spacer(minLength: 0)
             if status.isBusy {
                 Text("Busy")

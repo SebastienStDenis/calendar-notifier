@@ -38,6 +38,7 @@ public struct GitHubClient: Sendable {
             var message: String
         }
         struct Status: Decodable {
+            var emoji: String?
             var emojiHTML: String?
             var message: String?
             var indicatesLimitedAvailability: Bool
@@ -64,12 +65,14 @@ public struct GitHubClient: Sendable {
 
     public func status(now: Date) async throws -> GitHubStatus? {
         let result = try await send(
-            "query { viewer { status { emojiHTML message indicatesLimitedAvailability expiresAt } } }")
+            "query { viewer { status { emoji emojiHTML message indicatesLimitedAvailability expiresAt } } }")
         guard let status = result?.viewer?.status else { return nil }
         let end = status.expiresAt.flatMap { ISO8601DateFormatter().date(from: $0) }
         if let end, end <= now { return nil }
-        let emoji = (status.emojiHTML ?? "")
+        let character = (status.emojiHTML ?? "")
             .replacing(/<[^>]*>/, with: "").trimmingCharacters(in: .whitespacesAndNewlines)
+        // GitHub's own emoji, such as :octocat:, are images.
+        let emoji = character.isEmpty ? status.emoji ?? "" : character
         let message = status.message ?? ""
         if emoji.isEmpty, message.isEmpty, !status.indicatesLimitedAvailability { return nil }
         return GitHubStatus(emoji: emoji, message: message, isBusy: status.indicatesLimitedAvailability, end: end)
