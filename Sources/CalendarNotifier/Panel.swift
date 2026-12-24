@@ -6,6 +6,8 @@ struct Panel: View {
     let notifications: Notifications
     let settings: Settings
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    private let accountToRemove = State<String?>(initialValue: nil)
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -13,13 +15,17 @@ struct Panel: View {
             if !notifications.isAllowed { notificationsOff }
             if accounts.states.isEmpty {
                 Button(action: addAccount) {
-                    Label("Add Google account", systemImage: "plus").frame(maxWidth: .infinity)
+                    Label("Add Google account", systemImage: "plus")
+                        .fontWeight(.medium)
+                        .frame(maxWidth: .infinity)
+                        .padding(8)
+                        .foregroundStyle(.white)
+                        .background(.tint, in: .capsule)
                 }
-                .buttonStyle(.glassProminent)
-                .controlSize(.large)
+                .buttonStyle(HoverButtonStyle(shape: AnyShape(.capsule)))
             } else {
                 section("Notifications") { types }
-                section("Accounts") { calendars }
+                section("Accounts") { ScrollViewReader(content: calendars) }
             }
         }
         .padding(16)
@@ -28,6 +34,7 @@ struct Panel: View {
             settings.refreshOpensAtLogin()
             await notifications.refreshPermission()
         }
+        .onDisappear { accountToRemove.wrappedValue = nil }
     }
 
     private var header: some View {
@@ -41,12 +48,12 @@ struct Panel: View {
                 Divider()
                 Button("Quit") { NSApplication.shared.terminate(nil) }
             } label: {
-                Image(systemName: "gearshape").font(.title3)
+                Image(systemName: "gearshape").font(.title3).frame(width: 28, height: 28)
             }
             .menuIndicator(.hidden)
-            .buttonStyle(.plain)
-            .foregroundStyle(.secondary)
+            .buttonStyle(HoverButtonStyle(shape: AnyShape(.circle), iconColor: .primary))
             .fixedSize()
+            .padding(-6)
             .accessibilityLabel("Settings")
         }
     }
@@ -65,30 +72,33 @@ struct Panel: View {
         Button {
             NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension")!)
         } label: {
-            Label("Notifications are off. Open System Settings", systemImage: "bell.slash").frame(maxWidth: .infinity)
+            Label("Notifications are off. Open System Settings", systemImage: "bell.slash").frame(maxWidth: .infinity).padding(8)
         }
-        .buttonStyle(.glass)
-        .controlSize(.large)
+        .buttonStyle(HoverButtonStyle(shape: AnyShape(.capsule)))
+        .glassEffect(.regular.interactive(), in: .capsule)
     }
 
-    private var calendars: some View {
+    private func calendars(_ scroll: ScrollViewProxy) -> some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: 6) {
                 ForEach(accounts.states, id: \.email) { account in
-                    VStack(alignment: .leading, spacing: 6) {
+                    VStack(alignment: .leading, spacing: 0) {
                         accountHeader(account.email)
+                        if accountToRemove.wrappedValue == account.email {
+                            confirmRemoval(account.email)
+                                .id("remove \(account.email)")
+                                .onAppear { animate { scroll.scrollTo("remove \(account.email)") } }
+                        }
                         if !settings.collapsedAccounts.contains(account.email) {
-                            VStack(alignment: .leading, spacing: 2) {
-                                ForEach(account.calendars, id: \.id) { calendar in
-                                    CalendarRow(calendar: calendar, name: calendar.name == account.email ? "Main calendar" : calendar.name) { toggle(calendar, in: account) }
-                                }
-                                removeButton(account.email)
+                            ForEach(account.calendars, id: \.id) { calendar in
+                                CalendarRow(calendar: calendar, name: calendar.name == account.email ? "Main calendar" : calendar.name) { toggle(calendar, in: account) }
                             }
                         }
                     }
+                    .clipped()
                 }
             }
-            .padding(12)
+            .padding(6)
         }
         .scrollBounceBehavior(.basedOnSize)
         .frame(maxHeight: 280)
@@ -98,14 +108,18 @@ struct Panel: View {
 
     private func accountHeader(_ email: String) -> some View {
         let isCollapsed = settings.collapsedAccounts.contains(email)
-        return HStack {
-            Button { settings.toggleCollapsed(email) } label: {
+        return HStack(spacing: 6) {
+            Button {
+                animate {
+                    accountToRemove.wrappedValue = nil
+                    settings.toggleCollapsed(email)
+                }
+            } label: {
                 HStack(spacing: 8) {
                     Image(systemName: "chevron.right")
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.secondary)
                         .rotationEffect(.degrees(isCollapsed ? 0 : 90))
-                        .animation(.smooth(duration: 0.2), value: isCollapsed)
                         .frame(width: 18)
                     VStack(alignment: .leading, spacing: 1) {
                         Text(email).fontWeight(.medium).lineLimit(1).truncationMode(.middle)
@@ -113,28 +127,55 @@ struct Panel: View {
                     }
                     Spacer(minLength: 0)
                 }
-                .contentShape(.rect)
+                .padding(6)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(HoverButtonStyle())
             .accessibilityValue(isCollapsed ? "Collapsed" : "Expanded")
             if accounts.needsSignIn(email) {
-                Button("Sign in again", action: addAccount).controlSize(.small)
+                Button(action: addAccount) { pill("Sign in").background(.quaternary, in: .capsule) }
+                    .buttonStyle(HoverButtonStyle(shape: AnyShape(.capsule)))
+            }
+            if !isCollapsed {
+                Button { animate { accountToRemove.wrappedValue = email } } label: {
+                    Image(systemName: "trash").frame(width: 28, height: 28)
+                }
+                .buttonStyle(HoverButtonStyle(shape: AnyShape(.circle), iconColor: .red))
+                .help("Remove account")
+                .accessibilityLabel("Remove account \(email)")
             }
         }
     }
 
-    private func removeButton(_ email: String) -> some View {
-        Button { remove(email) } label: {
-            HStack(spacing: 8) {
-                Image(systemName: "xmark").font(.caption.weight(.semibold)).frame(width: 18)
-                Text("Remove account").font(.subheadline)
+    private func confirmRemoval(_ email: String) -> some View {
+        HStack(spacing: 6) {
+            Text("Remove account?")
+            Spacer(minLength: 0)
+            Button { animate { accountToRemove.wrappedValue = nil } } label: {
+                pill("Cancel").background(.quaternary, in: .capsule)
             }
-            .padding(.vertical, 4)
-            .contentShape(.rect)
+            .keyboardShortcut(.cancelAction)
+            Button {
+                animate {
+                    accountToRemove.wrappedValue = nil
+                    accounts.remove(email)
+                }
+            } label: {
+                pill("Remove").foregroundStyle(.white).background(Color(nsColor: .systemRed), in: .capsule)
+            }
+            .accessibilityLabel("Confirm removing \(email)")
         }
-        .buttonStyle(.plain)
-        .foregroundStyle(.secondary)
-        .accessibilityLabel("Remove account \(email)")
+        .buttonStyle(HoverButtonStyle(shape: AnyShape(.capsule)))
+        .padding(.leading, 32)
+        .padding(.trailing, 6)
+        .padding(.vertical, 5)
+    }
+
+    private func pill(_ title: String) -> some View {
+        Text(title).font(.subheadline.weight(.medium)).padding(.horizontal, 10).padding(.vertical, 4)
+    }
+
+    private func animate(_ change: () -> Void) {
+        withAnimation(reduceMotion ? nil : .smooth(duration: 0.3), change)
     }
 
     private var types: some View {
@@ -165,19 +206,6 @@ struct Panel: View {
                 showAlert("Could not sign in", error.localizedDescription)
             }
         }
-    }
-
-    private func remove(_ email: String) {
-        dismiss()
-        let alert = NSAlert()
-        alert.messageText = "Remove \(email)?"
-        alert.informativeText = "You will stop getting notifications for this account."
-        alert.addButton(withTitle: "Remove").hasDestructiveAction = true
-        alert.addButton(withTitle: "Cancel")
-        NSApplication.shared.activate()
-        guard alert.runModal() == .alertFirstButtonReturn else { return }
-        accounts.remove(email)
-        if settings.collapsedAccounts.contains(email) { settings.toggleCollapsed(email) }
     }
 
     private func sendTest() {
@@ -212,13 +240,16 @@ private struct CalendarRow: View {
                 Image(systemName: calendar.isOn ? "checkmark.circle.fill" : "circle")
                     .font(.title3)
                     .foregroundStyle(calendar.color.flatMap(Color.init(hex:)) ?? .accentColor)
+                    .contentTransition(.symbolEffect(.replace))
+                    .animation(.smooth(duration: 0.2), value: calendar.isOn)
+                    .frame(width: 18)
                 Text(name).lineLimit(1)
                 Spacer(minLength: 0)
             }
-            .padding(.vertical, 3)
-            .contentShape(.rect)
+            .padding(.horizontal, 6)
+            .padding(.vertical, 5)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(HoverButtonStyle())
         .accessibilityAddTraits(calendar.isOn ? .isSelected : [])
     }
 }
@@ -243,9 +274,8 @@ private struct TypeTile: View {
                 Spacer(minLength: 0)
             }
             .padding(10)
-            .contentShape(.rect)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(HoverButtonStyle(shape: AnyShape(.rect(cornerRadius: 18))))
         .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 18))
         .animation(.smooth(duration: 0.2), value: isOn)
     }
@@ -257,6 +287,34 @@ private struct TypeTile: View {
         case .cancelled: "xmark"
         case .replies: "arrowshape.turn.up.left.fill"
         }
+    }
+}
+
+private struct HoverButtonStyle: ButtonStyle {
+    var shape = AnyShape(.rect(cornerRadius: 10))
+    var iconColor: Color?
+
+    func makeBody(configuration: Configuration) -> some View {
+        HoverLabel(configuration: configuration, shape: shape, iconColor: iconColor)
+    }
+}
+
+private struct HoverLabel: View {
+    let configuration: ButtonStyleConfiguration
+    let shape: AnyShape
+    let iconColor: Color?
+    private let isHovered = State(initialValue: false)
+
+    var body: some View {
+        let isActive = isHovered.wrappedValue || configuration.isPressed
+        configuration.label
+            .foregroundStyle(iconColor.map { isActive ? AnyShapeStyle($0) : AnyShapeStyle(.secondary) } ?? AnyShapeStyle(.primary))
+            .overlay { shape.fill((iconColor ?? .primary).opacity(configuration.isPressed ? 0.18 : isActive ? 0.09 : 0)) }
+            .contentShape(shape)
+            .onHover { isHovered.wrappedValue = $0 }
+            .onDisappear { isHovered.wrappedValue = false }
+            .animation(.smooth(duration: 0.15), value: isActive)
+            .animation(.smooth(duration: 0.1), value: configuration.isPressed)
     }
 }
 

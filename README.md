@@ -84,10 +84,10 @@ Run the tests with `swift test`. They use made-up events and don't contact Googl
 ## Fix problems
 
 - **No notifications:** click the calendar icon to see when your account was last checked. Then check that notifications are on for Calendar Notifier in System Settings.
-- **"Signed out":** click the calendar icon and choose "Sign in again".
+- **"Signed out":** click the calendar icon and choose "Sign in".
 - **Google blocks the sign-in:** your company may need to approve the app. Send your Google admin the client ID, not the client file.
 
 ## Remove
 
-1. Under each account's calendars, click "Remove account" and confirm. Turn off "Open at login", then quit the app.
+1. Click the trash icon next to each account, then "Remove". If you don't see it, click the account to show its calendars. Turn off "Open at login", then quit the app.
 2. Delete `~/Applications/Calendar Notifier.app` and `~/Library/Application Support/Calendar Notifier`.
