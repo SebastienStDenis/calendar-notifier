@@ -2,6 +2,8 @@
 
 A Mac menu bar app. It shows a notification when an event on your Google calendars is added, changed or canceled. Click the notification to open the event in Notion Calendar.
 
+It can also set your GitHub status to busy while you are out of office.
+
 It checks Google once a minute and can only read your calendars, not change them. It can also look up coworkers' names in your company's Google directory. It runs only on your Mac.
 
 ## Set up
@@ -52,7 +54,26 @@ To add or remove accounts, choose "Manage Accounts". Click the checkmark when yo
 
 You don't get notifications for events you declined.
 
-A red dot on the menu bar icon means you need to do something. Click the icon, then "Enable System Notifications" or the red refresh icon next to an account to sign in again.
+A red dot on the menu bar icon means you need to do something. Click the icon, then "Enable System Notifications" or the red refresh icon next to an account to sign in again, or "Connect to GitHub" if you turned on "Sync GitHub Busy Status to Calendar".
+
+### GitHub status
+
+The app can set your GitHub status to busy, with a 🚪 and no text. It replaces the emoji and text you had. Everyone on GitHub can see it.
+
+1. Click the settings button, then "Sync GitHub Busy Status to Calendar".
+2. Click "Copy & Open GitHub", paste the code on GitHub and allow access. The app connects a few seconds later. It only changes your status, but GitHub has no smaller permission than your whole profile.
+
+Only out of office events on the main calendar of each account count. Other events, such as an all-day "Vacation", don't. Your Mac must be awake when the event starts. Going out of office replaces a GitHub status that is not busy. If you are already busy, the app leaves your status alone.
+
+Busy set by the app ends with the event, even if your Mac is asleep.
+
+To set busy yourself, click the settings button, then "Set GitHub Busy". It shows only while you are not busy. During an out of office event it ends with the event. Otherwise it stays until you clear it.
+
+While you are busy on GitHub, a door shows next to the menu bar icon and "Busy" at the top of the panel, even if you set it outside the app. Click the ✕ to clear your status. During an out of office event, the app then leaves it clear for the rest of that event, and the panel shows a button to set it again.
+
+Turn the setting off to hide all of this and stop using GitHub. If the app already set you to busy, that still ends when the event was due to end.
+
+Turning it off keeps you signed in to GitHub. To remove the sign-in from your Mac, choose "Disconnect GitHub" in the settings. To also cancel the access on GitHub, remove Calendar Notifier from your [authorized apps](https://github.com/settings/applications).
 
 ### Events you organize
 
@@ -73,21 +94,21 @@ scripts/install.sh
 
 Your account and settings are kept.
 
-Your Google sign-in is saved in `~/Library/Application Support/Calendar Notifier/Tokens`. Only your Mac user can open that folder, but other apps you run can read it too. Early versions used the Keychain. When you update from one of those, your Mac asks for your password once for each account. Enter it and choose "Always Allow" so the app can move the sign-in and delete the old copy.
+Your Google and GitHub sign-ins are saved in `~/Library/Application Support/Calendar Notifier/Tokens`. Only your Mac user can open that folder, but other apps you run can read it too. Early versions used the Keychain. When you update from one of those, your Mac asks for your password once for each account. Enter it and choose "Always Allow" so the app can move the sign-in and delete the old copy.
 
 ## Work on the code
 
 | Folder | What is in it |
 | --- | --- |
-| `Sources/NotifierCore` | Reading from Google, finding changes, notification text, Notion Calendar links |
+| `Sources/NotifierCore` | Reading from Google, finding changes, notification text, Notion Calendar links, GitHub status |
 | `Sources/CalendarNotifier` | Panel, sign-in, notifications, saved data |
 | `Tests` | Tests for `NotifierCore` |
 | `scripts` | Installer and app icon |
-| `assets` | Calendar icon from [Lucide](https://lucide.dev), used under its [ISC license](assets/lucide-license.txt) |
+| `assets` | Calendar icon from [Lucide](https://lucide.dev), used under its [ISC license](assets/lucide-license.txt), and GitHub icon from [Octicons](https://primer.style/octicons), used under its [MIT license](assets/octicons-license.txt) |
 
 If you change the app icon, also change `CFBundleIdentifier` in `Info.plist`. macOS keeps showing the old icon in notifications for an ID it already knows. After that, your Mac asks to allow notifications again, and "Open at Login" and the notification choices go back to their defaults.
 
-Run the tests with `swift test`. They use made-up events and don't contact Google.
+Run the tests with `swift test`. They use made-up events and don't contact Google or GitHub.
 
 ## Fix problems
 

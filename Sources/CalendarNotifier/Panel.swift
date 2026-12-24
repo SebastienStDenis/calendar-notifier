@@ -3,11 +3,14 @@ import SwiftUI
 
 struct Panel: View {
     let accounts: Accounts
+    let gitHub: GitHub
     let notifications: Notifications
     let settings: Settings
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private let isManagingAccounts = State(initialValue: false)
+    /// Follows `topRows` with an animation. Animating in place would not resize the window smoothly.
+    private let shownRows = State<TopRows?>(initialValue: nil)
 
     var body: some View {
         VStack(spacing: 0) {
@@ -23,6 +26,11 @@ struct Panel: View {
         .task {
             settings.refreshOpensAtLogin()
             await notifications.refreshPermission()
+        }
+        .onAppear { shownRows.wrappedValue = topRows }
+        .onChange(of: topRows) {
+            // The code takes a moment to arrive. Showing something in between would make the panel jump.
+            if !topRows.isRequestingCode { animate { shownRows.wrappedValue = topRows } }
         }
         .onDisappear { isManagingAccounts.wrappedValue = false }
     }
@@ -54,6 +62,10 @@ struct Panel: View {
                 Button("Manage Accounts") { animate { isManagingAccounts.wrappedValue = true } }
                 Divider()
             }
+            Toggle("Sync GitHub Busy Status to Calendar", isOn: Binding(get: { gitHub.isOn }, set: { _ in toggleGitHub() }))
+            if gitHub.isNotBusy { Button("Set GitHub Busy", action: setBusy).disabled(!gitHub.canSetBusy) }
+            if gitHub.isConnected { Button("Disconnect GitHub") { Task { await gitHub.disconnect() } } }
+            Divider()
             Button("Send Test Notification", action: sendTest).disabled(!notifications.isAllowed)
             Toggle("Open at Login", isOn: Binding(get: { settings.opensAtLogin }, set: setOpensAtLogin))
             Divider()
@@ -69,8 +81,19 @@ struct Panel: View {
     }
 
     private var sections: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            if !notifications.isAllowed { enableNotifications }
+        let rows = shownRows.wrappedValue ?? topRows
+        return VStack(alignment: .leading, spacing: 14) {
+            if rows.needsPermission { redPill("Enable System Notifications", action: openNotificationSettings) }
+            if let code = rows.signInCode {
+                signInCard(code)
+            } else if rows.needsToken {
+                redPill("Connect to GitHub", action: connectGitHub)
+            }
+            if rows.isBusy {
+                busyPill
+            } else if rows.offersBusy {
+                outOfOfficeRow
+            }
             section("Notifications") {
                 types
                     .disabled(!notifications.isAllowed)
@@ -78,6 +101,12 @@ struct Panel: View {
             }
             section("Accounts") { accountList }
         }
+    }
+
+    private var topRows: TopRows {
+        TopRows(
+            needsPermission: !notifications.isAllowed, isRequestingCode: gitHub.isRequestingCode, signInCode: gitHub.signInCode,
+            needsToken: gitHub.needsToken && !gitHub.isRequestingCode, isBusy: gitHub.isBusy, offersBusy: gitHub.offersBusy)
     }
 
     private func section(_ title: String, @ViewBuilder content: () -> some View) -> some View {
@@ -90,12 +119,96 @@ struct Panel: View {
         }
     }
 
-    private var enableNotifications: some View {
-        Button(action: openNotificationSettings) {
-            Text("Enable System Notifications").fontWeight(.medium).frame(maxWidth: .infinity).padding(8)
-                .foregroundStyle(Color.mutedRed).background(.red.opacity(0.15), in: .capsule)
+    private var busyPill: some View {
+        HStack(spacing: 4) {
+            busyLabel
+            closeButton("Clear GitHub Status", action: clearBusy)
+        }
+        .padding(.leading, 12)
+        .padding(.trailing, 4)
+        .frame(height: 32)
+        .glassEffect(in: .capsule)
+    }
+
+    private var outOfOfficeRow: some View {
+        HStack(spacing: 8) {
+            Text("You're out of office").foregroundStyle(.secondary)
+            Spacer(minLength: 0)
+            Button(action: setBusy) {
+                HStack(spacing: 6) {
+                    Text("Set").fontWeight(.medium)
+                    busyLabel
+                }
+                .padding(.leading, 12)
+                .padding(.trailing, 6)
+                .frame(height: 32)
+            }
+            .buttonStyle(HoverButtonStyle(shape: AnyShape(.capsule)))
+            .glassEffect(.regular.interactive(), in: .capsule)
+            .disabled(!gitHub.canSetBusy)
+            .accessibilityLabel("Set GitHub Busy")
+        }
+    }
+
+    private var busyLabel: some View {
+        HStack(spacing: 6) {
+            Image(nsImage: Self.gitHubIcon).accessibilityLabel("GitHub status")
+            HStack(spacing: 4) {
+                // The emoji has empty space on both sides, which would make the gaps around it look wider.
+                Text("🚪").fixedSize().frame(width: 11).accessibilityHidden(true)
+                Text("Busy").fontWeight(.semibold).foregroundStyle(Color.busyOrange)
+            }
+            .font(.caption)
+            .padding(.horizontal, 7)
+            .frame(height: 20)
+            .background(.orange.opacity(0.2), in: .capsule)
+        }
+    }
+
+    private func closeButton(_ label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: "xmark").font(.system(size: 11, weight: .semibold)).frame(width: 24, height: 24)
+        }
+        .buttonStyle(HoverButtonStyle(shape: AnyShape(.circle)))
+        .help(label)
+        .accessibilityLabel(label)
+    }
+
+    private static let gitHubIcon: NSImage = {
+        let icon = Bundle.main.image(forResource: "github") ?? NSImage()
+        icon.isTemplate = true
+        icon.size = NSSize(width: 16, height: 16)
+        return icon
+    }()
+
+    private func redPill(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title).fontWeight(.medium).frame(maxWidth: .infinity).padding(8)
+                .foregroundStyle(Color.mutedRed)
         }
         .buttonStyle(HoverButtonStyle(shape: AnyShape(.capsule)))
+        .glassEffect(.regular.tint(.red.opacity(0.15)).interactive(), in: .capsule)
+    }
+
+    private func signInCard(_ code: String) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text("Enter this code on GitHub")
+                Spacer(minLength: 0)
+                closeButton("Cancel", action: gitHub.cancelConnecting).padding(-6)
+            }
+            HStack {
+                Text(code).font(.title2.monospaced().weight(.semibold)).textSelection(.enabled)
+                Spacer(minLength: 0)
+                Button { openGitHub(copying: code) } label: {
+                    Text("Copy & Open GitHub").fontWeight(.medium).padding(.horizontal, 12).frame(height: 28)
+                        .background(.quaternary, in: .capsule)
+                }
+                .buttonStyle(HoverButtonStyle(shape: AnyShape(.capsule)))
+            }
+        }
+        .padding(12)
+        .glassEffect(in: .rect(cornerRadius: 16))
     }
 
     private var accountList: some View {
@@ -242,6 +355,38 @@ struct Panel: View {
         }
     }
 
+    private func toggleGitHub() {
+        attempt("Could not connect to GitHub") {
+            await gitHub.toggle()
+            if gitHub.needsToken { try await gitHub.connect() }
+        }
+    }
+
+    private func setBusy() {
+        attempt("Could not set your GitHub status") { try await gitHub.setBusy() }
+    }
+
+    private func clearBusy() {
+        attempt("Could not clear your GitHub status") { try await gitHub.clear() }
+    }
+
+    private func connectGitHub() {
+        attempt("Could not connect to GitHub") { try await gitHub.connect() }
+    }
+
+    private func openGitHub(copying code: String) {
+        dismiss()
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(code, forType: .string)
+        NSWorkspace.shared.open(URL(string: "https://github.com/login/device")!)
+    }
+
+    private func attempt(_ failure: String, _ work: @escaping () async throws -> Void) {
+        Task.immediate {
+            do { try await work() } catch { showAlert(failure, error.localizedDescription) }
+        }
+    }
+
     private func sendTest() {
         dismiss()
         Task {
@@ -263,6 +408,15 @@ struct Panel: View {
             showAlert("Could not change this setting", error.localizedDescription)
         }
     }
+}
+
+private struct TopRows: Equatable {
+    let needsPermission: Bool
+    let isRequestingCode: Bool
+    let signInCode: String?
+    let needsToken: Bool
+    let isBusy: Bool
+    let offersBusy: Bool
 }
 
 private struct CalendarRow: View {
@@ -379,6 +533,7 @@ private extension View {
 
 private extension Color {
     static let mutedRed = Color.red.mix(with: .primary, by: 0.5)
+    static let busyOrange = Color.orange.mix(with: .primary, by: 0.4)
 
     init?(hex: String) {
         guard hex.count == 7, let value = Int(hex.dropFirst(), radix: 16) else { return nil }

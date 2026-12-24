@@ -10,6 +10,7 @@ enum Storage {
     static let folder = URL.applicationSupportDirectory.appending(path: "Calendar Notifier")
     private static let accountsFolder = folder.appending(path: "Accounts")
     private static let tokensFolder = folder.appending(path: "Tokens")
+    private static let gitHubTokenFile = tokensFolder.appending(path: "github")
 
     static func client() throws -> OAuthClient {
         try JSONDecoder().decode(OAuthClient.self, from: Data(contentsOf: folder.appending(path: "google-client.json")))
@@ -44,12 +45,21 @@ enum Storage {
 
     /// The Keychain asks for the Mac password after every update because the app has no Apple developer certificate.
     static func saveRefreshToken(_ token: String, for email: String) throws {
+        try write(token, to: tokenFile(for: email))
+        SecItemDelete(keychainQuery(email) as CFDictionary)
+    }
+
+    static func gitHubToken() -> String? { try? String(contentsOf: gitHubTokenFile, encoding: .utf8) }
+
+    static func saveGitHubToken(_ token: String) throws { try write(token, to: gitHubTokenFile) }
+
+    static func removeGitHubToken() { try? FileManager.default.removeItem(at: gitHubTokenFile) }
+
+    private static func write(_ token: String, to file: URL) throws {
         try FileManager.default.createDirectory(
             at: tokensFolder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-        let file = tokenFile(for: email)
         try Data(token.utf8).write(to: file, options: .atomic)
         try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
-        SecItemDelete(keychainQuery(email) as CFDictionary)
     }
 
     /// Earlier versions kept the token in the Keychain.
