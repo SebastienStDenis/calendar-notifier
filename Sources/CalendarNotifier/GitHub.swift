@@ -60,11 +60,13 @@ final class GitHub {
         await sync()
     }
 
-    func undo() async throws {
+    /// Leaves a status you haven't seen yet alone.
+    func clear() async throws {
+        let shown = status
         try await run { [self] client in
             calendarSync.willTurnOff(now: .now)
             let current = try await client.status(now: .now)
-            guard let current, calendarSync.isOurs(current) else {
+            guard let current, current == shown || calendarSync.isOurs(current) else {
                 status = current
                 return
             }
@@ -72,7 +74,7 @@ final class GitHub {
         }
     }
 
-    /// Ends with the event you are in. Outside of events, it stays until you undo it.
+    /// Ends with the event you are in. Outside of events, it stays until you clear it.
     func setAway() async throws {
         try await run { [self] client in
             guard isOn else { return }

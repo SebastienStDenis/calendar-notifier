@@ -68,8 +68,9 @@ Only out of office events on the main calendar of each account count. Other even
 
 Your GitHub status shows at the top of the panel, with a "Busy" label when busy is on. While you are busy, a door shows next to the menu bar icon.
 
-- **Set by the app:** click the arrow to clear it. It stays off for the rest of that event.
-- **Set anywhere else:** it has a dotted outline. The app never changes or clears it by itself.
+A dotted outline means you set the status outside the app. The app never changes or clears it by itself.
+
+Click the ✕ to clear your status. During an out of office event, the app then leaves it clear for the rest of that event.
 
 While syncing is on, you can also set it yourself: click the settings button, then "Set Away on GitHub". It replaces your current status. During an out of office event it ends with the event, otherwise it stays until you clear it.
 

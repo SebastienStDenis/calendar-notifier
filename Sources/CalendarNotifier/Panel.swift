@@ -97,7 +97,6 @@ struct Panel: View {
     }
 
     private func statusPill(_ status: GitHubStatus) -> some View {
-        let isOurs = gitHub.isStatusOurs
         let text = "\(status.emoji) \(status.message)".trimmingCharacters(in: .whitespaces)
         return HStack(spacing: 8) {
             Image(nsImage: Self.gitHubIcon).accessibilityLabel("GitHub status")
@@ -112,21 +111,19 @@ struct Panel: View {
                     .padding(.vertical, 2)
                     .background(.orange.opacity(0.2), in: .capsule)
             }
-            if isOurs {
-                Button(action: undoStatus) {
-                    Image(systemName: "arrow.uturn.backward").font(.system(size: 11, weight: .semibold)).frame(width: 24, height: 24)
-                }
-                .buttonStyle(HoverButtonStyle(shape: AnyShape(.circle)))
-                .help("Clear GitHub Status")
-                .accessibilityLabel("Clear GitHub Status")
+            Button(action: clearStatus) {
+                Image(systemName: "xmark").font(.system(size: 11, weight: .semibold)).frame(width: 24, height: 24)
             }
+            .buttonStyle(HoverButtonStyle(shape: AnyShape(.circle)))
+            .help("Clear GitHub Status")
+            .accessibilityLabel("Clear GitHub Status")
         }
         .frame(minHeight: 24)
         .padding(.leading, 12)
-        .padding(.trailing, isOurs ? 4 : 12)
+        .padding(.trailing, 4)
         .padding(.vertical, 4)
         .background {
-            if isOurs {
+            if gitHub.isStatusOurs {
                 Color.clear.glassEffect(in: .capsule)
             } else {
                 Capsule().strokeBorder(.tertiary, style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
@@ -297,8 +294,8 @@ struct Panel: View {
         attempt("Could not set your GitHub status") { try await gitHub.setAway() }
     }
 
-    private func undoStatus() {
-        attempt("Could not clear your GitHub status") { try await gitHub.undo() }
+    private func clearStatus() {
+        attempt("Could not clear your GitHub status") { try await gitHub.clear() }
     }
 
     private func connectGitHub() {

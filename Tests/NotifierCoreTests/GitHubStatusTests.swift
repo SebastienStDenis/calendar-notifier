@@ -156,6 +156,15 @@ private struct Simulation {
     #expect(gitHub.check() == nil)
 }
 
+@Test func clearingYourOwnStatusSkipsTheCurrentEvent() {
+    var gitHub = Simulation(
+        status: GitHubStatus(emoji: "🎯", message: "Focusing", isBusy: true, end: nil), events: [event(-1, 2), event(5, 6)])
+    gitHub.check()
+    gitHub.turnOff()
+    #expect(gitHub.check(at: 1) == nil)
+    #expect(gitHub.check(at: 5) == .setAway(until: hours(6)))
+}
+
 @Test func setsAwayOnceYourOwnStatusHasEnded() {
     var gitHub = Simulation(
         status: GitHubStatus(emoji: "🎯", message: "Focusing", isBusy: true, end: hours(1)), events: [event(-1, 2)])

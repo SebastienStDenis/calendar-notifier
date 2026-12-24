@@ -18,7 +18,7 @@ public struct CalendarStatusSync: Codable, Equatable, Sendable {
             lastSeenEnd = nil
         }
     }
-    /// The event you were in when you cleared or replaced the app's status is skipped.
+    /// The event you were in when you cleared your status or replaced the app's is skipped.
     private var turnedOffAt: Date?
     /// Ends the app sent to GitHub, including those that got no answer. They tell its status apart from yours.
     /// `distantFuture` stands for no end, for when you set it by hand outside of events.
