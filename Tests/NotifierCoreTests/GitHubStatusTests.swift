@@ -230,7 +230,7 @@ func turningOffBusySetElsewhereSkipsTheCurrentEvent(status: GitHubStatus?) {
         let body = try JSONSerialization.jsonObject(with: request.httpBody!) as! [String: Any]
         let variables = body["variables"] as! [String: String]
         #expect((body["query"] as! String).contains(#"message: """#))
-        #expect(variables["emoji"] == "🚪")
+        #expect(variables["emoji"] == ":door:")
         #expect(variables["end"] == "2026-12-23T14:00:00Z")
         return (Data(#"{"data":{"changeUserStatus":{"clientMutationId":null}}}"#.utf8), 200)
     }.setBusy(until: hours(2))
