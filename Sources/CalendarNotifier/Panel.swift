@@ -227,8 +227,8 @@ struct Panel: View {
             redIcon("minus", "Disconnect GitHub", isShown: true, action: disconnectGitHub).frame(width: 18, height: 16)
             Image(nsImage: Self.gitHubIcon).accessibilityLabel("GitHub")
             Text(gitHub.accountName ?? "GitHub").fontWeight(.medium).lineLimit(1).truncationMode(.middle).offset(y: -1)
-                // The minus button is wider than its frame, which narrows the gap on the other side of the logo.
-                .padding(.leading, -1)
+                // Evens out the gaps around the logo: the minus button is wider than its frame, and text starts with a little space.
+                .padding(.leading, -1.5)
             Spacer(minLength: 0)
         }
         .padding(12)
