@@ -9,6 +9,7 @@ struct KeychainError: Error, LocalizedError {
 enum Storage {
     static let folder = URL.applicationSupportDirectory.appending(path: "Calendar Notifier")
     private static let accountsFolder = folder.appending(path: "Accounts")
+    private static let tokensFolder = folder.appending(path: "Tokens")
 
     static func client() throws -> OAuthClient {
         try JSONDecoder().decode(OAuthClient.self, from: Data(contentsOf: folder.appending(path: "google-client.json")))
@@ -29,10 +30,30 @@ enum Storage {
 
     static func remove(_ email: String) {
         try? FileManager.default.removeItem(at: file(for: email))
+        try? FileManager.default.removeItem(at: tokenFile(for: email))
         SecItemDelete(keychainQuery(email) as CFDictionary)
     }
 
     static func refreshToken(for email: String) throws -> String? {
+        let file = tokenFile(for: email)
+        if FileManager.default.fileExists(atPath: file.path) { return try String(contentsOf: file, encoding: .utf8) }
+        guard let token = try keychainToken(for: email) else { return nil }
+        try saveRefreshToken(token, for: email)
+        return token
+    }
+
+    /// The Keychain asks for the Mac password after every update because the app has no Apple developer certificate.
+    static func saveRefreshToken(_ token: String, for email: String) throws {
+        try FileManager.default.createDirectory(
+            at: tokensFolder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        let file = tokenFile(for: email)
+        try Data(token.utf8).write(to: file, options: .atomic)
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
+        SecItemDelete(keychainQuery(email) as CFDictionary)
+    }
+
+    /// Earlier versions kept the token in the Keychain.
+    private static func keychainToken(for email: String) throws -> String? {
         var query = keychainQuery(email)
         query[kSecReturnData] = true
         var result: CFTypeRef?
@@ -42,14 +63,9 @@ enum Storage {
         return String(decoding: data, as: UTF8.self)
     }
 
-    static func saveRefreshToken(_ token: String, for email: String) throws {
-        SecItemDelete(keychainQuery(email) as CFDictionary)
-        var item = keychainQuery(email)
-        item[kSecValueData] = Data(token.utf8)
-        guard SecItemAdd(item as CFDictionary, nil) == errSecSuccess else { throw KeychainError() }
-    }
-
     private static func file(for email: String) -> URL { accountsFolder.appending(path: "\(email).json") }
+
+    private static func tokenFile(for email: String) -> URL { tokensFolder.appending(path: email) }
 
     private static func keychainQuery(_ email: String) -> [CFString: Any] {
         [kSecClass: kSecClassGenericPassword, kSecAttrService: "local.calendar-notifier", kSecAttrAccount: email]

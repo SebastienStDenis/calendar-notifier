@@ -71,7 +71,9 @@ Change the code or pull the latest version, then run:
 scripts/install.sh
 ```
 
-Your account and settings are kept. If your Mac asks for Keychain access after an update, enter your Mac password and choose "Always Allow".
+Your account and settings are kept.
+
+Your Google sign-in is saved in `~/Library/Application Support/Calendar Notifier/Tokens`. Only your Mac user can open that folder, but other apps you run can read it too. Early versions used the Keychain. When you update from one of those, your Mac asks for your password once for each account. Enter it and choose "Always Allow" so the app can move the sign-in and delete the old copy.
 
 ## Work on the code
 
