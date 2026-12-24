@@ -3,9 +3,9 @@ public enum NotificationType: String, CaseIterable, Sendable {
 
     public var label: String {
         switch self {
-        case .added: "New Events"
-        case .changed: "Changes"
-        case .cancelled: "Canceled"
+        case .added: "Invitations"
+        case .changed: "Updates"
+        case .cancelled: "Cancellations"
         case .replies: "Replies"
         }
     }

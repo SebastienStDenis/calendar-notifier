@@ -32,6 +32,7 @@ public struct Change: Equatable, Sendable {
     /// Google also reports a series change on occurrences that were edited separately.
     /// Moving a series replaces those occurrences, so nothing about them is worth reporting then.
     func withoutRepeats(of series: Change, rulesChanged: Bool) -> Change? {
+        if series.kind == .added, case .updated(let differences) = kind, differences.allSatisfy(\.isReply) { return self }
         guard case .updated(let seriesDifferences) = series.kind else { return nil }
         if seriesDifferences.contains(.time) || seriesDifferences.contains(.date) || rulesChanged { return nil }
         guard case .updated(let differences) = kind else { return self }
@@ -65,7 +66,7 @@ public struct Change: Equatable, Sendable {
 
 public enum ChangeDetector {
     public static func changes(
-        in items: [GoogleEvent], since cache: [String: GoogleEvent], emails: Set<String>,
+        in items: [GoogleEvent], since cache: [String: GoogleEvent], lastSync: Date?, emails: Set<String>,
         enabled: Set<NotificationType>, now: Date
     ) -> [Change] {
         let latest = Dictionary(items.map { ($0.id, $0) }, uniquingKeysWith: { $1 })
@@ -74,7 +75,7 @@ public enum ChangeDetector {
         let undoneSplits = latest.values.filter { isUndoneSplit($0, latest: latest, cache: cache) }.map(\.id)
         let found = latest.values
             .filter { !shortenedSeries.contains($0.id) && !undoneSplits.contains($0.id) }
-            .compactMap { change(for: $0, since: cache, emails: emails, now: now) }
+            .compactMap { change(for: $0, since: cache, lastSync: lastSync, emails: emails, now: now) }
         let byID = Dictionary(found.map { ($0.event.id, $0) }, uniquingKeysWith: { $1 })
         let replacedSeries = Set(newSplits.map(\.id) + undoneSplits)
         return found
@@ -86,7 +87,7 @@ public enum ChangeDetector {
                     if change.kind == .added, let oldEnd = cache[series]?.seriesEnd, original > oldEnd { return nil }
                 }
                 guard let seriesChange = byID[series] else { return change }
-                let rulesChanged = cache[series]?.openEndedRecurrence != latest[series]?.openEndedRecurrence
+                let rulesChanged = cache[series].map { $0.openEndedRecurrence != latest[series]?.openEndedRecurrence } ?? false
                 return change.withoutRepeats(of: seriesChange, rulesChanged: rulesChanged)
             }
             .compactMap { $0.limited(to: enabled, emails: emails) }
@@ -112,7 +113,7 @@ public enum ChangeDetector {
     }
 
     private static func change(
-        for item: GoogleEvent, since cache: [String: GoogleEvent], emails: Set<String>, now: Date
+        for item: GoogleEvent, since cache: [String: GoogleEvent], lastSync: Date?, emails: Set<String>, now: Date
     ) -> Change? {
         let previous = previousVersion(of: item, in: cache, now: now).flatMap { $0.isCancelled ? nil : $0 }
 
@@ -121,7 +122,13 @@ public enum ChangeDetector {
             return Change(kind: .cancelled, event: previous)
         }
         guard let previous else {
-            return item.hasEnded(by: now) ? nil : Change(kind: .added, event: item)
+            if item.hasEnded(by: now) { return nil }
+            // An event can be new here but old in Google, such as one moved from another calendar. Its replies aren't news.
+            if item.isOrganized(by: emails), let lastSync, item.wasCreated(after: lastSync) {
+                let replies = replies(from: [:], to: item, emails: emails)
+                if !replies.isEmpty { return Change(kind: .updated(replies), event: item) }
+            }
+            return Change(kind: .added, event: item)
         }
         if item.hasEnded(by: now) {
             if previous.hasEnded(by: now) { return nil }
@@ -159,7 +166,7 @@ public enum ChangeDetector {
         if repeatsChanged { result.append(.recurrence) }
         if old.videoLink != new.videoLink { result.append(.videoLink) }
         if (old.description ?? "") != (new.description ?? "") { result.append(.details) }
-        return result + replies(from: old, to: new, emails: emails).map { .reply($0) }
+        return result + replies(from: old.guests(besides: emails), to: new, emails: emails)
     }
 
     private static func dateAndTime(from old: GoogleEvent, to new: GoogleEvent) -> [Change.Difference] {
@@ -182,14 +189,15 @@ public enum ChangeDetector {
     }
 
     private static func replies(
-        from old: GoogleEvent, to new: GoogleEvent, emails: Set<String>
-    ) -> [Change.Reply] {
-        guard let before = old.guests(besides: emails), let after = new.guests(besides: emails) else { return [] }
+        from before: [String: Person]?, to new: GoogleEvent, emails: Set<String>
+    ) -> [Change.Difference] {
+        guard let before, let after = new.guests(besides: emails) else { return [] }
         return after.compactMap { email, person -> Change.Reply? in
-            guard let earlier = before[email], let status = person.responseStatus,
-                  status != "needsAction", status != earlier.responseStatus else { return nil }
+            guard let status = person.responseStatus,
+                  status != "needsAction", status != before[email]?.responseStatus else { return nil }
             return Change.Reply(name: person.name, status: status)
         }
         .sorted { $0.name < $1.name }
+        .map { .reply($0) }
     }
 }

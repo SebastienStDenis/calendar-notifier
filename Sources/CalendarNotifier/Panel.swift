@@ -19,7 +19,7 @@ struct Panel: View {
             .frame(maxHeight: (NSScreen.main?.visibleFrame.height ?? 800) - 80)
             .fixedSize(horizontal: false, vertical: true)
         }
-        .frame(width: 330)
+        .frame(width: 350)
         .task {
             settings.refreshOpensAtLogin()
             await notifications.refreshPermission()

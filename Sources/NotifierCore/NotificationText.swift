@@ -35,7 +35,7 @@ public struct NotificationText: Equatable, Sendable {
 
     private static func describe(_ differences: [Change.Difference], location: String) -> String {
         if case .reply(let reply) = differences.first { return describe(reply) }
-        if differences.contains(.location), !differences.contains(where: [.date, .time, .title].contains) {
+        if differences.contains(.location), !differences.contains(where: [.date, .time].contains) {
             if location.isEmpty { return "Location removed" }
             return location.contains("http") ? "Location changed" : "Location changed to \(location)"
         }
@@ -44,7 +44,6 @@ public struct NotificationText: Equatable, Sendable {
             case .date: "date"
             case .time: "time"
             case .location: "location"
-            case .title: "title"
             default: nil
             }
         }
@@ -52,6 +51,7 @@ public struct NotificationText: Equatable, Sendable {
             let list = names.formatted(.list(type: .and).locale(Locale(identifier: "en_US")))
             return "\(list.prefix(1).uppercased())\(list.dropFirst()) changed"
         }
+        if differences.contains(.title) { return "Title changed" }
         if differences.contains(.recurrence) { return "Repeat frequency or end date changed" }
         return differences.contains(.videoLink) ? "Video call updated" : "Details changed"
     }
