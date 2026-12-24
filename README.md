@@ -54,7 +54,7 @@ To add or remove accounts, choose "Manage Accounts". Click the checkmark when yo
 
 You don't get notifications for events you declined.
 
-A red dot on the menu bar icon means you need to do something. Click the icon, then "Enable System Notifications" or the red refresh icon next to an account to sign in again, or "Connect GitHub Again".
+A red dot on the menu bar icon means you need to do something. Click the icon, then "Enable System Notifications" or the red refresh icon next to an account to sign in again, or "Reconnect to GitHub".
 
 ### GitHub status
 

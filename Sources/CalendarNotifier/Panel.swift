@@ -81,7 +81,7 @@ struct Panel: View {
     private var sections: some View {
         VStack(alignment: .leading, spacing: 14) {
             if !notifications.isAllowed { redPill("Enable System Notifications", action: openNotificationSettings) }
-            if gitHub.needsNewToken { redPill("Connect GitHub Again", action: connectGitHub) }
+            if gitHub.needsNewToken { redPill("Reconnect to GitHub", action: connectGitHub) }
             if let status = gitHub.status { statusPill(status) }
             section("Notifications") {
                 types
