@@ -128,7 +128,7 @@ struct Panel: View {
         }
         .padding(.leading, 12)
         .padding([.vertical, .trailing], 4)
-        .background(.quaternary, in: .capsule)
+        .glassEffect(in: .capsule)
     }
 
     private static let gitHubIcon: NSImage = {
