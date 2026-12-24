@@ -41,7 +41,8 @@ private struct MenuBarIcon: View {
     private static func marked(needsAction: Bool, isBusy: Bool) -> NSImage {
         let door = NSAttributedString(string: "🚪", attributes: [.font: NSFont.systemFont(ofSize: 12.5)])
         let doorX = plain.size.width - 1
-        let size = NSSize(width: isBusy ? doorX + door.size().width : plain.size.width, height: plain.size.height)
+        // Leaves out the empty space on the right of the emoji, so that both sides have the same margin.
+        let size = NSSize(width: isBusy ? doorX + door.size().width - 3 : plain.size.width, height: plain.size.height)
         return NSImage(size: size, flipped: false) { rect in
             plain.draw(in: NSRect(origin: .zero, size: plain.size))
             NSColor.labelColor.set()
