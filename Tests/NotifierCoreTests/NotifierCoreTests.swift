@@ -285,11 +285,10 @@ private func split(
 }
 
 @Test func signInWithoutCalendarAccessFails() async throws {
-    let client = try JSONDecoder().decode(OAuthClient.self, from: Data(#"{"installed":{"client_id":"i","client_secret":"s"}}"#.utf8))
-    let auth = GoogleAuth(client: client) { _ in
+    let auth = GoogleAuth(clientID: "i") { _ in
         (Data(#"{"access_token":"a","expires_in":3600,"refresh_token":"r","scope":"openid email"}"#.utf8), 200)
     }
-    await #expect(throws: AuthError.calendarNotAllowed) { try await auth.exchange(code: "c", for: SignInRequest(port: 1)) }
+    await #expect(throws: AuthError.calendarNotAllowed) { try await auth.exchange(code: "c", for: SignInRequest(clientID: "i")) }
 }
 
 @Test func endingASeriesCountsAsCancelled() throws {
@@ -547,9 +546,21 @@ private actor FakeGoogle {
     #expect(person(.added, try meeting()) == nil)
 }
 
-@Test func revokedSignInIsRecognised() async throws {
-    let client = try JSONDecoder().decode(OAuthClient.self, from: Data(#"{"installed":{"client_id":"i","client_secret":"s"}}"#.utf8))
-    let auth = GoogleAuth(client: client) { _ in (Data(#"{"error":"invalid_grant"}"#.utf8), 400) }
+@Test func readsTheCodeOnlyFromItsOwnSignIn() throws {
+    let request = SignInRequest(clientID: "1-a.apps.googleusercontent.com")
+    func code(_ query: String) throws -> String? {
+        try request.code(in: URL(string: "\(request.redirectURI)?\(query)")!)
+    }
+    #expect(request.redirectURI == "com.googleusercontent.apps.1-a:/oauth2redirect")
+    #expect(try code("state=\(request.state)&code=4%2Fc") == "4/c")
+    #expect(throws: AuthError.denied) { try code("state=\(request.state)&error=access_denied") }
+    #expect(try code("state=other&code=c") == nil)
+}
+
+/// Google answers `unauthorized_client` when the sign-in was made with another client ID.
+@Test(arguments: ["invalid_grant", "unauthorized_client"])
+func unusableSignInIsRecognised(error: String) async throws {
+    let auth = GoogleAuth(clientID: "i") { _ in (Data(#"{"error":"\#(error)"}"#.utf8), 400) }
     await #expect(throws: AuthError.signInExpired) { try await auth.refresh("r", now: now) }
 }
 

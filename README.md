@@ -10,30 +10,21 @@ It checks Google once a minute and can only read your calendars, not change them
 
 You need macOS 26 or later, Notion Calendar, and Apple's command line tools (`xcode-select --install`).
 
-### 1. Create a Google client file
+The app only signs in to Google accounts from one company. For any other, first [create your own client ID](#work-on-the-code).
 
-You only do this once.
-
-1. [Create a Google Cloud project](https://console.cloud.google.com/projectcreate).
-2. Turn on the [Google Calendar API](https://console.cloud.google.com/apis/library/calendar-json.googleapis.com) and the [People API](https://console.cloud.google.com/apis/library/people.googleapis.com) for it.
-3. Set up [Google Auth Platform](https://console.cloud.google.com/auth/overview) and choose "Internal" as the audience. If you choose "External" and leave it in testing, Google signs you out every 7 days.
-4. [Create a client](https://console.cloud.google.com/auth/clients) of type "Desktop app" and download its JSON file.
-
-Don't add this file to git.
-
-### 2. Install the app
+### 1. Install the app
 
 ```
-scripts/install.sh ~/Downloads/client_secret_XXXX.json
+scripts/install.sh
 ```
 
-This runs the tests, builds the app, puts it in `~/Applications` and opens it. It also copies the client file to `~/Library/Application Support/Calendar Notifier`.
+This runs the tests, builds the app, puts it in `~/Applications` and opens it.
 
-### 3. Sign in
+### 2. Sign in
 
 1. Allow notifications when your Mac asks.
 2. Click the calendar icon in the menu bar and choose "Add Google Account".
-3. On the Google page, tick all the boxes.
+3. On the Google page, tick all the boxes. If your browser asks, let it open Calendar Notifier.
 
 The first check only saves your current events. You get notifications for changes after that.
 
@@ -92,7 +83,7 @@ Change the code or pull the latest version, then run:
 scripts/install.sh
 ```
 
-Your account and settings are kept.
+Your account and settings are kept. If you update from a version that used a Google client file, sign in to each Google account again. You can then delete `google-client.json` from `~/Library/Application Support/Calendar Notifier`.
 
 Your Google and GitHub sign-ins are saved in `~/Library/Application Support/Calendar Notifier/Tokens`. Only your Mac user can open that folder, but other apps you run can read it too. Early versions used the Keychain. When you update from one of those, your Mac asks for your password once for each account. Enter it and choose "Always Allow" so the app can move the sign-in and delete the old copy.
 
@@ -108,13 +99,21 @@ Your Google and GitHub sign-ins are saved in `~/Library/Application Support/Cale
 
 If you change the app icon, also change `CFBundleIdentifier` in `Info.plist`. macOS keeps showing the old icon in notifications for an ID it already knows. After that, your Mac asks to allow notifications again, and "Open at Login" and the notification choices go back to their defaults.
 
+The Google client ID only works for one company. To use the app elsewhere, create your own:
+
+1. [Create a Google Cloud project](https://console.cloud.google.com/projectcreate).
+2. Turn on the [Google Calendar API](https://console.cloud.google.com/apis/library/calendar-json.googleapis.com) and the [People API](https://console.cloud.google.com/apis/library/people.googleapis.com) for it.
+3. Set up [Google Auth Platform](https://console.cloud.google.com/auth/overview) and choose "Internal" as the audience. If you choose "External" and leave it in testing, Google signs you out every 7 days.
+4. [Create a client](https://console.cloud.google.com/auth/clients) of type "iOS" with the bundle ID from `Info.plist`.
+5. Put the client ID in `Accounts.swift`, and its "iOS URL scheme" in `Info.plist`. Neither is a secret.
+
 Run the tests with `swift test`. They use made-up events and don't contact Google or GitHub.
 
 ## Fix problems
 
 - **No notifications:** click the calendar icon. The time each account was last checked is under its calendars. If you only see the email, click it. Then check that notifications are on for Calendar Notifier in System Settings.
 - **An email shows instead of a name:** Google often leaves names out of events, so the app looks them up in your company's directory. Check that the People API is on, then choose "Manage Accounts" and "Add Google Account", and sign in with the same account again. If it still shows emails, your Google admin may need to turn on [directory sharing](https://support.google.com/a/answer/6343701). People outside your company can still show as an email.
-- **Google blocks the sign-in:** your company may need to approve the app. Send your Google admin the client ID, not the client file. The app needs read-only access to calendars and the company directory.
+- **Google blocks the sign-in:** your company may need to approve the app. Send your Google admin the client ID from `Accounts.swift`. The app needs read-only access to calendars and the company directory.
 
 ## Remove
 
