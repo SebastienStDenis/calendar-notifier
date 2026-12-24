@@ -33,13 +33,10 @@ public struct CalendarStatusSync: Codable, Equatable, Sendable {
         status: GitHubStatus?, events: [OutOfOffice], isComplete: Bool, now: Date
     ) -> Step? {
         let isOurs = status.map(isOurs) == true
-        guard isOn else {
-            if !isOurs { sentEnds = [] }
-            return isOurs ? .clear : nil
-        }
+        if !isOurs { sentEnds = [] }
+        guard isOn else { return isOurs ? .clear : nil }
         if let lastSeenEnd, lastSeenEnd > now, !isOurs { turnedOffAt = now }
         lastSeenEnd = isOurs ? status?.end ?? .distantFuture : nil
-        if !isOurs { sentEnds = [] }
 
         let end = Self.awayEnd(events, now: now, turnedOffAt: turnedOffAt)
         guard let status else { return end.map(Step.setAway) }
