@@ -19,6 +19,7 @@ final class GitHub {
     private let accounts: Accounts
     private var client: GitHubClient?
     private var lastWork: Task<Void, Error>?
+    private var disableCount = 0
 
     init(accounts: Accounts) {
         self.accounts = accounts
@@ -44,9 +45,11 @@ final class GitHub {
     func enable() { needsToken = true }
 
     func connect(token: String) async throws {
+        let disablesBefore = disableCount
         let client = GitHubClient(token: token, transport: Accounts.transport)
         let status = try await client.status(now: .now)
         _ = await lastWork?.result
+        guard disableCount == disablesBefore else { return }
         try Storage.saveGitHubToken(token)
         self.client = client
         self.status = status
@@ -58,6 +61,7 @@ final class GitHub {
 
     /// Clears the status only when the calendar set it.
     func disable() async throws {
+        disableCount += 1
         defer {
             Storage.removeGitHubToken()
             accounts.readsOutOfOffice = false
