@@ -344,6 +344,7 @@ struct Panel: View {
     }
 
     private func addAccount() {
+        dismiss()
         Task {
             do {
                 try await accounts.signIn()
