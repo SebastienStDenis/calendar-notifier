@@ -89,7 +89,7 @@ Run the tests with `swift test`. They use made-up events and don't contact Googl
 
 ## Fix problems
 
-- **No notifications:** click the calendar icon. The time each account was last checked is under its email. If you only see the email, click it. Then check that notifications are on for Calendar Notifier in System Settings.
+- **No notifications:** click the calendar icon. The time each account was last checked is under its calendars. If you only see the email, click it. Then check that notifications are on for Calendar Notifier in System Settings.
 - **Google blocks the sign-in:** your company may need to approve the app. Send your Google admin the client ID, not the client file.
 
 ## Remove

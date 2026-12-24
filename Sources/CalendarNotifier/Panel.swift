@@ -37,7 +37,10 @@ struct Panel: View {
 
     private var doneButton: some View {
         Button { animate { isManagingAccounts.wrappedValue = false } } label: {
-            Image(systemName: "checkmark").font(.title3.weight(.medium)).frame(width: 28, height: 28)
+            Checkmark()
+                .stroke(style: StrokeStyle(lineWidth: 1.75, lineCap: .round, lineJoin: .round))
+                .frame(width: 12, height: 8.25)
+                .frame(width: 28, height: 28)
         }
         .buttonStyle(HoverButtonStyle(shape: AnyShape(.circle)))
         .glassEffect(in: .circle)
@@ -56,10 +59,10 @@ struct Panel: View {
             Divider()
             Button("Quit Calendar Notifier") { NSApplication.shared.terminate(nil) }
         } label: {
-            Image(systemName: "gearshape").font(.title3).frame(width: 28, height: 28)
+            Image(systemName: "gearshape").font(.title3).foregroundStyle(.secondary).frame(width: 28, height: 28)
         }
         .menuIndicator(.hidden)
-        .buttonStyle(HoverButtonStyle(shape: AnyShape(.circle), iconColor: .primary))
+        .buttonStyle(HoverButtonStyle(shape: AnyShape(.circle)))
         .fixedSize()
         .padding(-6)
         .accessibilityLabel("Settings")
@@ -102,16 +105,17 @@ struct Panel: View {
                     VStack(alignment: .leading, spacing: 0) {
                         accountHeader(account.email)
                         VStack(alignment: .leading, spacing: 0) {
+                            ForEach(account.calendars, id: \.id) { calendar in
+                                CalendarRow(calendar: calendar, name: calendar.name == account.email ? "Main Calendar" : calendar.name) { toggle(calendar, in: account) }
+                            }
                             Text(status(of: account.email))
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                                 .lineLimit(1)
                                 .help(status(of: account.email))
                                 .padding(.leading, 7)
-                                .padding(.vertical, 2)
-                            ForEach(account.calendars, id: \.id) { calendar in
-                                CalendarRow(calendar: calendar, name: calendar.name == account.email ? "Main Calendar" : calendar.name) { toggle(calendar, in: account) }
-                            }
+                                .padding(.top, 2)
+                                .padding(.bottom, 5)
                         }
                         .unfolded(!isManagingAccounts.wrappedValue && !settings.collapsedAccounts.contains(account.email))
                     }
@@ -156,9 +160,8 @@ struct Panel: View {
             .padding(6)
             .padding(.trailing, needsSignIn ? 26 : 0)
         }
-        .buttonStyle(HoverButtonStyle())
+        .buttonStyle(HoverButtonStyle(highlight: .clear))
         .disabled(isManaging)
-        .allowsHitTesting(!isManaging)
         .accessibilityValue(isCollapsed || isManaging ? "Collapsed" : "Expanded")
         .overlay(alignment: .trailing) {
             redIcon("arrow.clockwise", "Sign In Again", isShown: needsSignIn && !isManaging, action: addAccount)
@@ -280,7 +283,7 @@ private struct CalendarRow: View {
             .padding(.horizontal, 6)
             .padding(.vertical, 5)
         }
-        .buttonStyle(HoverButtonStyle())
+        .buttonStyle(HoverButtonStyle(highlight: .clear))
         .accessibilityAddTraits(calendar.isOn ? .isSelected : [])
     }
 }
@@ -324,26 +327,37 @@ private struct TypeTile: View {
     }
 }
 
+/// Lucide's check, to match the calendar icon.
+private struct Checkmark: Shape {
+    func path(in rect: CGRect) -> Path {
+        Path { path in
+            path.move(to: CGPoint(x: rect.minX, y: rect.minY + rect.height * 6 / 11))
+            path.addLine(to: CGPoint(x: rect.minX + rect.width * 5 / 16, y: rect.maxY))
+            path.addLine(to: CGPoint(x: rect.maxX, y: rect.minY))
+        }
+    }
+}
+
 private struct HoverButtonStyle: ButtonStyle {
     var shape = AnyShape(.rect(cornerRadius: 10))
-    var iconColor: Color?
+    var highlight = Color.primary
 
     func makeBody(configuration: Configuration) -> some View {
-        HoverLabel(configuration: configuration, shape: shape, iconColor: iconColor)
+        HoverLabel(configuration: configuration, shape: shape, highlight: highlight)
     }
 }
 
 private struct HoverLabel: View {
     let configuration: ButtonStyleConfiguration
     let shape: AnyShape
-    let iconColor: Color?
+    let highlight: Color
     private let isHovered = State(initialValue: false)
 
     var body: some View {
         let isActive = isHovered.wrappedValue || configuration.isPressed
         configuration.label
-            .foregroundStyle(iconColor.map { isActive ? AnyShapeStyle($0) : AnyShapeStyle(.secondary) } ?? AnyShapeStyle(.primary))
-            .overlay { shape.fill((iconColor ?? .primary).opacity(configuration.isPressed ? 0.18 : isActive ? 0.09 : 0)) }
+            .foregroundStyle(.primary)
+            .overlay { shape.fill(highlight.opacity(configuration.isPressed ? 0.18 : isActive ? 0.09 : 0)) }
             .contentShape(shape)
             .onHover { isHovered.wrappedValue = $0 }
             .onDisappear { isHovered.wrappedValue = false }
