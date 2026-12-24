@@ -90,7 +90,7 @@ struct Panel: View {
     private var enableNotifications: some View {
         Button(action: openNotificationSettings) {
             Text("Enable System Notifications").fontWeight(.medium).frame(maxWidth: .infinity).padding(8)
-                .background(.red.opacity(0.15), in: .capsule)
+                .foregroundStyle(Color.mutedRed).background(.red.opacity(0.15), in: .capsule)
         }
         .buttonStyle(HoverButtonStyle(shape: AnyShape(.capsule)))
     }
@@ -174,6 +174,7 @@ struct Panel: View {
                 .font(.system(size: 10, weight: .bold))
                 // The arrowhead sticks out at the top and pushes the ring below the middle.
                 .offset(y: symbol == "arrow.clockwise" ? -1 : 0)
+                .foregroundStyle(Color.mutedRed)
                 .frame(width: 20, height: 20)
                 .background(.red.opacity(0.15), in: .circle)
         }
@@ -363,6 +364,8 @@ private extension View {
 }
 
 private extension Color {
+    static let mutedRed = Color.red.mix(with: .primary, by: 0.5)
+
     init?(hex: String) {
         guard hex.count == 7, let value = Int(hex.dropFirst(), radix: 16) else { return nil }
         self.init(red: Double(value >> 16 & 255) / 255, green: Double(value >> 8 & 255) / 255, blue: Double(value & 255) / 255)
