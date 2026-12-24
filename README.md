@@ -83,7 +83,7 @@ Your Google sign-in is saved in `~/Library/Application Support/Calendar Notifier
 | `Sources/CalendarNotifier` | Panel, sign-in, notifications, saved data |
 | `Tests` | Tests for `NotifierCore` |
 | `scripts` | Installer and app icon |
-| `assets` | Calendar icon from [Lucide](https://lucide.dev), used under its [ISC license](https://lucide.dev/license) |
+| `assets` | Calendar icon from [Lucide](https://lucide.dev), used under its [ISC license](assets/lucide-license.txt) |
 
 If you change the app icon, also change `CFBundleIdentifier` in `Info.plist`. macOS keeps showing the old icon in notifications for an ID it already knows. After that, your Mac asks to allow notifications again, and "Open at Login" and the notification choices go back to their defaults.
 
@@ -99,3 +99,7 @@ Run the tests with `swift test`. They use made-up events and don't contact Googl
 
 1. Click the settings button, then "Manage Accounts", and remove each account. Turn off "Open at Login", then quit the app.
 2. Delete `~/Applications/Calendar Notifier.app` and `~/Library/Application Support/Calendar Notifier`.
+
+## License
+
+[MIT](LICENSE)
