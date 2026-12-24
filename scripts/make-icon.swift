@@ -9,7 +9,7 @@ func drawIcon() {
     let tile = CGRect(x: 100, y: 100, width: 824, height: 824)
     NSColor.white.setFill()
     NSBezierPath(cgPath: RoundedRectangle(cornerRadius: 185, style: .continuous).path(in: tile).cgPath).fill()
-    symbol.draw(in: tile.insetBy(dx: 172, dy: 172))
+    symbol.draw(in: tile.insetBy(dx: 96, dy: 96))
 }
 
 for size in [16, 32, 128, 256, 512] {
