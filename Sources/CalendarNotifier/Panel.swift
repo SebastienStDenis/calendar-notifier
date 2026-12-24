@@ -56,7 +56,7 @@ struct Panel: View {
                 Divider()
             }
             Toggle("Sync Away Status to GitHub", isOn: Binding(get: { gitHub.isOn }, set: { _ in gitHub.toggle() }))
-            Button("Set Away on GitHub") { setAway(until: nil) }.disabled(!gitHub.canSetAway)
+            Button("Set Away on GitHub", action: setAway).disabled(!gitHub.canSetAway)
             Divider()
             Button("Send Test Notification", action: sendTest).disabled(!notifications.isAllowed)
             Toggle("Open at Login", isOn: Binding(get: { settings.opensAtLogin }, set: setOpensAtLogin))
@@ -76,7 +76,7 @@ struct Panel: View {
         VStack(alignment: .leading, spacing: 14) {
             if !notifications.isAllowed { redPill("Enable System Notifications", action: openNotificationSettings) }
             if gitHub.needsToken { redPill("Connect to GitHub", action: connectGitHub) }
-            if gitHub.status != nil || eventEndToSet != nil { statusPill }
+            if let status = gitHub.status { statusPill(status) }
             section("Notifications") {
                 types
                     .disabled(!notifications.isAllowed)
@@ -96,20 +96,14 @@ struct Panel: View {
         }
     }
 
-    private var eventEndToSet: Date? { gitHub.canSetAway ? gitHub.awayEnd : nil }
-
-    private var statusPill: some View {
+    private func statusPill(_ status: GitHubStatus) -> some View {
         let isOurs = gitHub.isStatusOurs
-        let text = gitHub.status.map { "\($0.emoji) \($0.message)".trimmingCharacters(in: .whitespaces) }
+        let text = "\(status.emoji) \(status.message)".trimmingCharacters(in: .whitespaces)
         return HStack(spacing: 8) {
             Image(nsImage: Self.gitHubIcon).accessibilityLabel("GitHub status")
-            Text(text ?? "No status")
-                .fontWeight(.medium)
-                .foregroundStyle(text == nil ? .secondary : .primary)
-                .lineLimit(1)
-                .help(text ?? "")
+            Text(text).fontWeight(.medium).lineLimit(1).help(text)
             Spacer(minLength: 0)
-            if gitHub.isBusy {
+            if status.isBusy {
                 Text("Busy")
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(Color.orange.mix(with: .primary, by: 0.3))
@@ -125,17 +119,11 @@ struct Panel: View {
                 .buttonStyle(HoverButtonStyle(shape: AnyShape(.circle)))
                 .help("Clear GitHub Status")
                 .accessibilityLabel("Clear GitHub Status")
-            } else if let end = eventEndToSet {
-                Button { setAway(until: end) } label: {
-                    Text("Set Away").font(.caption.weight(.semibold)).fixedSize().padding(.horizontal, 8).frame(height: 24)
-                }
-                .buttonStyle(HoverButtonStyle(shape: AnyShape(.capsule)))
-                .help("Set your GitHub status to 🚪 Away")
             }
         }
         .frame(minHeight: 24)
         .padding(.leading, 12)
-        .padding(.trailing, isOurs || eventEndToSet != nil ? 4 : 12)
+        .padding(.trailing, isOurs ? 4 : 12)
         .padding(.vertical, 4)
         .background {
             if isOurs {
@@ -305,8 +293,8 @@ struct Panel: View {
         }
     }
 
-    private func setAway(until end: Date?) {
-        attempt("Could not set your GitHub status") { try await gitHub.setAway(until: end) }
+    private func setAway() {
+        attempt("Could not set your GitHub status") { try await gitHub.setAway() }
     }
 
     private func undoStatus() {

@@ -68,10 +68,10 @@ Only out of office events on the main calendar of each account count. Other even
 
 Your GitHub status shows at the top of the panel, with a "Busy" label when busy is on. While you are busy, a door shows next to the menu bar icon.
 
-- **Set by the app:** click the arrow to clear it. It stays off for the rest of that event, unless you click "Set Away".
-- **Set anywhere else:** it has a dotted outline. The app never changes or clears it by itself. During an out of office event, click "Set Away" to replace it.
+- **Set by the app:** click the arrow to clear it. It stays off for the rest of that event.
+- **Set anywhere else:** it has a dotted outline. The app never changes or clears it by itself.
 
-To set it yourself at any time, click the settings button, then "Set Away on GitHub". It replaces your current status and stays until you clear it.
+To set it yourself at any time, click the settings button, then "Set Away on GitHub". It replaces your current status. During an out of office event it ends with the event, otherwise it stays until you clear it.
 
 Turning off "Sync Away Status to GitHub" clears a status set by the app. Your token stays on your Mac for the next time you turn it on.
 

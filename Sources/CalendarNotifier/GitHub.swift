@@ -37,9 +37,6 @@ final class GitHub {
 
     var canSetAway: Bool { isOn && !needsToken && !isStatusOurs }
 
-    /// Nil outside of events.
-    var awayEnd: Date? { CalendarStatusSync.awayEnd(accounts.allOutOfOffice, now: .now) }
-
     func toggle() {
         calendarSync.isOn.toggle()
         updateLookups()
@@ -74,12 +71,12 @@ final class GitHub {
         }
     }
 
-    /// Without an end, it stays until you undo it.
-    func setAway(until end: Date?) async throws {
+    /// Ends with the event you are in. Outside of events, it stays until you undo it.
+    func setAway() async throws {
         try await run { [self] client in
             guard isOn else { return }
             calendarSync.willTurnBackOn()
-            try await setAway(until: end, client)
+            try await setAway(until: CalendarStatusSync.awayEnd(accounts.allOutOfOffice, now: .now), client)
         }
     }
 
