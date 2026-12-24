@@ -7,14 +7,12 @@ struct CalendarNotifierApp: App {
 
     var body: some Scene {
         MenuBarExtra {
-            if let accounts = delegate.accounts, let gitHub = delegate.gitHub {
-                Panel(accounts: accounts, gitHub: gitHub, notifications: delegate.notifications, settings: delegate.settings)
-            }
+            Panel(accounts: delegate.accounts, gitHub: delegate.gitHub, notifications: delegate.notifications, settings: delegate.settings)
         } label: {
             MenuBarIcon(
-                needsAction: !delegate.notifications.isAllowed || delegate.accounts?.needSignIn == true
-                    || delegate.gitHub?.needsToken == true,
-                isBusy: delegate.gitHub?.isBusy == true)
+                needsAction: !delegate.notifications.isAllowed || delegate.accounts.needSignIn
+                    || delegate.gitHub.needsToken,
+                isBusy: delegate.gitHub.isBusy)
         }
         .menuBarExtraStyle(.window)
     }
@@ -59,17 +57,13 @@ private struct MenuBarIcon: View {
 final class AppDelegate: NSObject, NSApplicationDelegate {
     let notifications = Notifications()
     let settings = Settings()
-    private(set) lazy var accounts = (try? Storage.client()).map {
-        Accounts(client: $0, notifications: notifications, settings: settings)
-    }
-    private(set) lazy var gitHub = accounts.map { GitHub(accounts: $0) }
+    private(set) lazy var accounts = Accounts(notifications: notifications, settings: settings)
+    private(set) lazy var gitHub = GitHub(accounts: accounts)
     private var activity: NSObjectProtocol?
 
+    func application(_ application: NSApplication, open urls: [URL]) { urls.forEach(accounts.finishSignIn) }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
-        guard let accounts, let gitHub else {
-            showAlert("Could not read the Google client file", "Check the file at \(Storage.folder.path)/google-client.json and open the app again.")
-            return NSApplication.shared.terminate(nil)
-        }
         activity = ProcessInfo.processInfo.beginActivity(
             options: .userInitiatedAllowingIdleSystemSleep, reason: "Checking calendars every minute")
         notifications.start()

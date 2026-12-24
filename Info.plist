@@ -11,5 +11,13 @@
 	<key>CFBundleVersion</key><string>1</string>
 	<key>LSMinimumSystemVersion</key><string>26.0</string>
 	<key>LSUIElement</key><true/>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key><string>Google sign-in</string>
+			<key>CFBundleURLSchemes</key>
+			<array><string>com.googleusercontent.apps.475660065778-tria5mmugngucr2o6hh6p1jf7cfb68kc</string></array>
+		</dict>
+	</array>
 </dict>
 </plist>

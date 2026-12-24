@@ -20,7 +20,7 @@ final class Accounts {
     private let sync: CalendarSync
     private var accessTokens: [String: GoogleAuth.AccessToken] = [:]
     private var expiredSignIns: Set<String> = []
-    private var signInServer: SignInServer?
+    private var googleSignIn: GoogleSignIn?
     private var isChecking = false
     private var shouldCheckAgain = false
     /// The same event can be on several calendars. One notification is enough.
@@ -28,26 +28,27 @@ final class Accounts {
     private var unsavedAccounts: Set<String> = []
     private var directoryNames: [String: String] = [:]
 
+    private static let clientID = "475660065778-tria5mmugngucr2o6hh6p1jf7cfb68kc.apps.googleusercontent.com"
+
     static let transport: Transport = { request in
         let (data, response) = try await URLSession.shared.data(for: request)
         return (data, (response as? HTTPURLResponse)?.statusCode ?? 0)
     }
 
-    init(client: OAuthClient, notifications: Notifications, settings: Settings) {
+    init(notifications: Notifications, settings: Settings) {
         self.notifications = notifications
         self.settings = settings
-        auth = GoogleAuth(client: client, transport: Self.transport)
+        auth = GoogleAuth(clientID: Self.clientID, transport: Self.transport)
         sync = CalendarSync(transport: Self.transport)
     }
 
+    func finishSignIn(_ url: URL) { googleSignIn?.receive(url) }
+
     func signIn() async throws {
-        signInServer?.cancel()
-        let server = try SignInServer()
-        signInServer = server
-        let request = SignInRequest(port: try await server.start())
-        NSWorkspace.shared.open(request.url(clientID: auth.client.clientID))
-        let code = try await server.waitForCode(state: request.state)
-        let (email, refreshToken) = try await auth.exchange(code: code, for: request)
+        googleSignIn?.cancel()
+        let signIn = GoogleSignIn(clientID: Self.clientID)
+        googleSignIn = signIn
+        let (email, refreshToken) = try await auth.exchange(code: signIn.code(), for: signIn.request)
 
         try Storage.saveRefreshToken(refreshToken, for: email)
         accessTokens[email] = nil

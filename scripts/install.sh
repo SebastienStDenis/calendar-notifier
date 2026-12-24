@@ -1,17 +1,5 @@
 #!/bin/bash
-# Usage: scripts/install.sh [path to Google client file]
 set -euo pipefail
-
-support="$HOME/Library/Application Support/Calendar Notifier"
-client="$support/google-client.json"
-if [ $# -gt 0 ]; then
-    mkdir -p -m 700 "$support"
-    install -m 600 "$1" "$client"
-fi
-if [ ! -f "$client" ]; then
-    echo "Google client file not found. Run: scripts/install.sh path/to/client_secret.json" >&2
-    exit 1
-fi
 
 cd "$(dirname "$0")/.."
 app="build/Calendar Notifier.app"

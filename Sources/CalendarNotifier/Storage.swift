@@ -7,14 +7,10 @@ struct KeychainError: Error, LocalizedError {
 }
 
 enum Storage {
-    static let folder = URL.applicationSupportDirectory.appending(path: "Calendar Notifier")
+    private static let folder = URL.applicationSupportDirectory.appending(path: "Calendar Notifier")
     private static let accountsFolder = folder.appending(path: "Accounts")
     private static let tokensFolder = folder.appending(path: "Tokens")
     private static let gitHubTokenFile = tokensFolder.appending(path: "github")
-
-    static func client() throws -> OAuthClient {
-        try JSONDecoder().decode(OAuthClient.self, from: Data(contentsOf: folder.appending(path: "google-client.json")))
-    }
 
     static func loadAccounts() -> [AccountState] {
         let files = (try? FileManager.default.contentsOfDirectory(at: accountsFolder, includingPropertiesForKeys: nil)) ?? []

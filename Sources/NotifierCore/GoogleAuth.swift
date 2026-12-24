@@ -1,47 +1,38 @@
 import CryptoKit
 import Foundation
 
-public struct OAuthClient: Decodable, Sendable {
-    public var clientID: String
-    public var clientSecret: String
-
-    private enum Root: String, CodingKey { case installed }
-    private enum Keys: String, CodingKey { case clientID = "client_id", clientSecret = "client_secret" }
-
-    public init(from decoder: Decoder) throws {
-        let values = try decoder.container(keyedBy: Root.self).nestedContainer(keyedBy: Keys.self, forKey: .installed)
-        clientID = try values.decode(String.self, forKey: .clientID)
-        clientSecret = try values.decode(String.self, forKey: .clientSecret)
-    }
-}
-
 public enum AuthError: Error, LocalizedError {
     case signInExpired
     case incompleteResponse
+    case denied
     case calendarNotAllowed
 
     public var errorDescription: String? {
         switch self {
         case .signInExpired: return "Sign in again"
         case .incompleteResponse: return "Google did not finish the sign-in. Try again."
+        case .denied: return "Google did not allow access"
         case .calendarNotAllowed: return "Calendar access was not allowed. Sign in again and tick all the calendar boxes."
         }
     }
 }
 
 public struct SignInRequest: Sendable {
-    public let state = Self.randomToken()
+    let state = Self.randomToken()
     let verifier = Self.randomToken()
-    let redirectURI: String
+    let clientID: String
     static let calendarScopes: Set = [
         "https://www.googleapis.com/auth/calendar.events.readonly",
         "https://www.googleapis.com/auth/calendar.calendarlist.readonly",
     ]
     private static let directoryScope = "https://www.googleapis.com/auth/directory.readonly"
 
-    public init(port: UInt16) { redirectURI = "http://127.0.0.1:\(port)" }
+    public init(clientID: String) { self.clientID = clientID }
 
-    public func url(clientID: String) -> URL {
+    /// Google only accepts the client ID in reverse. `Info.plist` has the same scheme.
+    var redirectURI: String { clientID.split(separator: ".").reversed().joined(separator: ".") + ":/oauth2redirect" }
+
+    public var url: URL {
         let challenge = Data(SHA256.hash(data: Data(verifier.utf8))).base64URL
         return URL(string: "https://accounts.google.com/o/oauth2/v2/auth?" + formEncode([
             "client_id": clientID,
@@ -54,6 +45,15 @@ public struct SignInRequest: Sendable {
             "access_type": "offline",
             "prompt": "consent select_account",
         ]))!
+    }
+
+    /// `nil` if the answer is for another sign-in.
+    public func code(in callback: URL) throws -> String? {
+        let query = URLComponents(url: callback, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        func value(_ name: String) -> String? { query.first { $0.name == name }?.value }
+        guard value("state") == state else { return nil }
+        guard let code = value("code") else { throw AuthError.denied }
+        return code
     }
 
     private static func randomToken() -> String {
@@ -75,11 +75,11 @@ public struct GoogleAuth: Sendable {
         var scope: String?
     }
 
-    public let client: OAuthClient
+    private let clientID: String
     private let transport: Transport
 
-    public init(client: OAuthClient, transport: @escaping Transport) {
-        self.client = client
+    public init(clientID: String, transport: @escaping Transport) {
+        self.clientID = clientID
         self.transport = transport
     }
 
@@ -102,7 +102,7 @@ public struct GoogleAuth: Sendable {
         do {
             let response = try await token(["grant_type": "refresh_token", "refresh_token": refreshToken])
             return AccessToken(value: response.access_token, expires: now.addingTimeInterval(response.expires_in - 120))
-        } catch let error as HTTPError where error.body.contains("invalid_grant") {
+        } catch let error as HTTPError where ["invalid_grant", "unauthorized_client"].contains(where: error.body.contains) {
             throw AuthError.signInExpired
         }
     }
@@ -111,8 +111,7 @@ public struct GoogleAuth: Sendable {
         var request = URLRequest(url: URL(string: "https://oauth2.googleapis.com/token")!)
         request.httpMethod = "POST"
         request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
-        let credentials = ["client_id": client.clientID, "client_secret": client.clientSecret]
-        request.httpBody = Data(formEncode(parameters.merging(credentials) { $1 }).utf8)
+        request.httpBody = Data(formEncode(parameters.merging(["client_id": clientID]) { $1 }).utf8)
         let (data, status) = try await transport(request)
         guard status == 200 else { throw HTTPError(status: status, body: String(decoding: data, as: UTF8.self)) }
         return try JSONDecoder().decode(TokenResponse.self, from: data)
