@@ -49,15 +49,6 @@ enum Storage {
         guard SecItemAdd(item as CFDictionary, nil) == errSecSuccess else { throw KeychainError() }
     }
 
-    static var enabledTypes: Set<NotificationType> {
-        get {
-            guard let saved = UserDefaults.standard.stringArray(forKey: "enabledTypes")
-            else { return NotificationType.defaults }
-            return Set(saved.compactMap(NotificationType.init))
-        }
-        set { UserDefaults.standard.set(newValue.map(\.rawValue).sorted(), forKey: "enabledTypes") }
-    }
-
     private static func file(for email: String) -> URL { accountsFolder.appending(path: "\(email).json") }
 
     private static func keychainQuery(_ email: String) -> [CFString: Any] {

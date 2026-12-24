@@ -6,7 +6,7 @@ It checks Google once a minute and can only read your calendars, not change them
 
 ## Set up
 
-You need macOS 14 or later, Notion Calendar, and Apple's command line tools (`xcode-select --install`).
+You need macOS 26 or later, Notion Calendar, and Apple's command line tools (`xcode-select --install`).
 
 ### 1. Create a Google client file
 
@@ -37,13 +37,27 @@ The first check only saves your current events. You get notifications for change
 
 ## Settings
 
-All settings are in the menu.
+Click the calendar icon in the menu bar.
 
-- **Calendars:** open your account's menu and tick the ones you want. Only your main calendar is on at first.
-- **Notify me about:** tick the types of change you want.
-- **New, changed or cancelled events I organize:** off at first, so you don't get notifications for your own edits. Guest replies to your events don't need this, only "Guest replies".
-- **Open at login:** starts the app when you log in.
-- **Send a test notification:** shows your next event that does not repeat. Click it to check that Notion Calendar opens.
+- **New events:** someone invites you or adds an event.
+- **Changes:** the time, place, title or repeat schedule changed. Edits to the description or guest list are not shown.
+- **Cancelled:** an event was cancelled.
+- **Replies:** a guest answered an invitation you sent.
+
+Below that, tick the calendars you want. Only your main calendar is on at first.
+
+The "..." button has "Open at login" and "Send a test notification". The test shows your next event that has a set time and does not repeat. Click it to check that Notion Calendar opens.
+
+You don't get notifications for events you declined.
+
+### Events you organize
+
+You don't get notifications for your own changes. Google doesn't say who made a change, so the app goes by who can edit the event:
+
+- **Only you can edit:** you only hear about replies.
+- **Guests can edit too:** you hear about replies and changes, including your own. You don't hear about it when you create or cancel the event.
+
+If someone else has edit access to your calendar, their changes to your events look like yours and are not shown. If you edit an event someone else organizes, you do get a notification.
 
 ## Update
 
@@ -60,7 +74,7 @@ Your account and settings are kept. If your Mac asks for Keychain access after a
 | Folder | What is in it |
 | --- | --- |
 | `Sources/NotifierCore` | Reading from Google, finding changes, notification text, Notion Calendar links |
-| `Sources/CalendarNotifier` | Menu, sign-in, notifications, saved data |
+| `Sources/CalendarNotifier` | Panel, sign-in, notifications, saved data |
 | `Tests` | Tests for `NotifierCore` |
 | `scripts` | Installer and app icon |
 | `assets` | Calendar icon from [Lucide](https://lucide.dev), used under its [ISC license](https://lucide.dev/license) |
@@ -69,8 +83,8 @@ Run the tests with `swift test`. They use made-up events and don't contact Googl
 
 ## Fix problems
 
-- **No notifications:** open your account in the menu to see when it was last checked. Then check that notifications are on for Calendar Notifier in System Settings.
-- **"Signed out":** choose "Sign in again" in your account's menu.
+- **No notifications:** click the calendar icon to see when your account was last checked. Then check that notifications are on for Calendar Notifier in System Settings.
+- **"Signed out":** click the calendar icon and choose "Sign in again".
 - **Google blocks the sign-in:** your company may need to approve the app. Send your Google admin the client ID, not the client file.
 
 ## Remove

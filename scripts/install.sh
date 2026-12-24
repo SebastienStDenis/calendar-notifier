@@ -32,6 +32,6 @@ pkill -x CalendarNotifier || true
 while pgrep -xq CalendarNotifier; do sleep 0.2; done
 mkdir -p "$HOME/Applications"
 rm -rf "$installed"
-cp -R "$app" "$installed"
+mv "$app" "$installed"
 open "$installed"
 echo "Installed. Look for the calendar icon in the menu bar."

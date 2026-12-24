@@ -2,6 +2,7 @@ import AppKit
 import NotifierCore
 
 @MainActor
+@Observable
 final class Accounts {
     private(set) var states = Storage.loadAccounts()
     private(set) var statusText: [String: String] = [:]
@@ -9,6 +10,7 @@ final class Accounts {
     private var emails: Set<String> { Set(states.map(\.email)) }
 
     private let notifications: Notifications
+    private let settings: Settings
     private let auth: GoogleAuth
     private let sync: CalendarSync
     private var accessTokens: [String: GoogleAuth.AccessToken] = [:]
@@ -20,12 +22,13 @@ final class Accounts {
     private var recentlyShown: [String: (calendar: String, date: Date)] = [:]
     private var unsavedAccounts: Set<String> = []
 
-    init(client: OAuthClient, notifications: Notifications) {
+    init(client: OAuthClient, notifications: Notifications, settings: Settings) {
         let transport: Transport = { request in
             let (data, response) = try await URLSession.shared.data(for: request)
             return (data, (response as? HTTPURLResponse)?.statusCode ?? 0)
         }
         self.notifications = notifications
+        self.settings = settings
         auth = GoogleAuth(client: client, transport: transport)
         sync = CalendarSync(transport: transport)
     }
@@ -83,10 +86,8 @@ final class Accounts {
     func showTest() async -> Bool {
         recentlyShown = [:]
         let upcoming = states.flatMap { state in
-            state.calendars.flatMap { calendar in
-                calendar.events.values
-                    .filter { !$0.isCancelled && !$0.isSeries && ($0.start?.date ?? .distantPast) > .now }
-                    .map { (state.email, calendar, $0) }
+            state.calendars.compactMap { calendar in
+                calendar.nextEvent(after: .now, emails: emails).map { (state.email, calendar, $0) }
             }
         }
         guard let (email, calendar, event) = upcoming.min(by: { $0.2.start!.date < $1.2.start!.date })
@@ -138,7 +139,7 @@ final class Accounts {
     private func check(_ calendar: SavedCalendar, email: String, token: String) async throws {
         var synced = calendar
         let changes = try await sync.run(
-            &synced, emails: emails, enabled: Storage.enabledTypes, accessToken: token, now: .now)
+            &synced, emails: emails, enabled: settings.enabledTypes, accessToken: token, now: .now)
 
         // The calendar may have been switched off, or its account removed, while Google was answering.
         guard let account = states.firstIndex(where: { $0.email == email }),

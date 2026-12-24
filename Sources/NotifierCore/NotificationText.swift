@@ -12,7 +12,7 @@ public struct NotificationText: Equatable, Sendable {
         switch change.kind {
         case .added: title = "New: \(event.title)"
         case .updated(let differences):
-            let onlyReplies = differences.allSatisfy { $0.type == .replies }
+            let onlyReplies = differences.allSatisfy { if case .replies = $0 { true } else { false } }
             title = onlyReplies ? "Reply: \(event.title)" : "Changed: \(event.title)"
         case .cancelled: title = "Cancelled: \(event.title)"
         }
@@ -41,12 +41,6 @@ public struct NotificationText: Equatable, Sendable {
         case .time(let start, let end): return isSeries ? "New time" : "Was \(timeRange(from: start, to: end))"
         case .location(let new): return new.flatMap { $0.isEmpty ? nil : "Location: \($0)" } ?? "Location removed"
         case .videoLink: return "Video link changed"
-        case .description: return "Description changed"
-        case .guests(let added, let removed):
-            return [("Added", added), ("Removed", removed)]
-                .filter { !$0.1.isEmpty }
-                .map { "\($0.0): \($0.1.joined(separator: ", "))" }
-                .joined(separator: "\n")
         case .replies(let replies): return replies.map(Self.describe).joined(separator: "\n")
         case .recurrence: return "Repeat schedule changed"
         }

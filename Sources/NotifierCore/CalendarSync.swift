@@ -15,11 +15,13 @@ public struct CalendarInfo: Decodable, Sendable {
     public var summary: String?
     public var summaryOverride: String?
     public var primary: Bool?
+    public var backgroundColor: String?
 }
 
 public struct SavedCalendar: Codable, Equatable, Sendable {
     public var id: String
     public var name: String
+    public var color: String?
     public var isPrimary: Bool
     public var isOn: Bool
     public var syncToken: String?
@@ -28,8 +30,19 @@ public struct SavedCalendar: Codable, Equatable, Sendable {
     public init(_ info: CalendarInfo) {
         id = info.id
         name = info.summaryOverride ?? info.summary ?? info.id
+        color = info.backgroundColor
         isPrimary = info.primary == true
         isOn = isPrimary
+    }
+
+    /// The next event with a set time that doesn't repeat.
+    public func nextEvent(after now: Date, emails: Set<String>) -> GoogleEvent? {
+        events.values
+            .filter { event in
+                guard case .timed(let start, _) = event.start else { return false }
+                return start > now && !event.isCancelled && !event.isSeries && !event.isDeclined(by: emails)
+            }
+            .min { $0.start!.date < $1.start!.date }
     }
 
     /// Clears saved events so that turning a calendar back on doesn't report everything it missed.

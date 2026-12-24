@@ -1,0 +1,29 @@
+import Foundation
+import NotifierCore
+import ServiceManagement
+
+@MainActor
+@Observable
+final class Settings {
+    private(set) var enabledTypes: Set<NotificationType>
+    private(set) var opensAtLogin = false
+
+    init() {
+        let off = UserDefaults.standard.stringArray(forKey: "typesTurnedOff") ?? []
+        enabledTypes = Set(NotificationType.allCases).subtracting(off.compactMap(NotificationType.init))
+        refreshOpensAtLogin()
+    }
+
+    func toggle(_ type: NotificationType) {
+        enabledTypes.formSymmetricDifference([type])
+        let off = Set(NotificationType.allCases).subtracting(enabledTypes)
+        UserDefaults.standard.set(off.map(\.rawValue).sorted(), forKey: "typesTurnedOff")
+    }
+
+    func refreshOpensAtLogin() { opensAtLogin = SMAppService.mainApp.status == .enabled }
+
+    func setOpensAtLogin(_ isOn: Bool) throws {
+        defer { refreshOpensAtLogin() }
+        if isOn { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
+    }
+}

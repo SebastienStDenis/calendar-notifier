@@ -3,6 +3,7 @@ import NotifierCore
 import UserNotifications
 
 @MainActor
+@Observable
 final class Notifications: NSObject, UNUserNotificationCenterDelegate {
     private(set) var isAllowed = true
     private let center = UNUserNotificationCenter.current()

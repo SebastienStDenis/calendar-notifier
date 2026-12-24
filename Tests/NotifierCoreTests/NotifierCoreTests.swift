@@ -24,7 +24,7 @@ private func series(id: String = "s", title: String = "Weekly", rule: String = "
 }
 
 private func detect(
-    _ items: [GoogleEvent], since old: [GoogleEvent] = [], enabled: Set<NotificationType> = NotificationType.defaults
+    _ items: [GoogleEvent], since old: [GoogleEvent] = [], enabled: Set<NotificationType> = Set(NotificationType.allCases)
 ) -> [Change] {
     ChangeDetector.changes(
         in: items, since: Dictionary(uniqueKeysWithValues: old.map { ($0.id, $0) }),
@@ -257,7 +257,7 @@ private func split(
     let finished = try series(id: "c", rule: "RRULE:FREQ=WEEKLY;COUNT=3")
     state.events = ["a": try meeting(), "c": finished]
     let changes = try await CalendarSync { await google.respond(to: $0) }
-        .run(&state, emails: ["me@co.com", "me@home.com"], enabled: NotificationType.defaults, accessToken: "x", now: now)
+        .run(&state, emails: ["me@co.com", "me@home.com"], enabled: Set(NotificationType.allCases), accessToken: "x", now: now)
     #expect(changes.map(\.event.id) == ["a"] && changes.map(\.kind) == [.cancelled])
 }
 
@@ -298,33 +298,66 @@ private func split(
 }
 
 @Test func reportsOnlyEnabledTypes() throws {
-    func guests(_ list: String) -> String { #","attendees":[\#(list)]"# }
-    let old = try meeting(extra: guests(#"{"email":"ann@co.com","responseStatus":"needsAction"},{"email":"bob@co.com"}"#))
-    let new = try meeting(title: "Planning", extra: #","description":"Hi""#
-        + guests(#"{"email":"ann@co.com","responseStatus":"declined"},{"email":"cat@co.com"}"#))
-
-    let everything = detect([new], since: [old], enabled: Set(NotificationType.allCases))
-    #expect(everything.map(\.kind) == [.updated([
-        .title(old: "Sync"), .description, .guests(added: ["cat@co.com"], removed: ["bob@co.com"]),
-        .replies([Change.Reply(name: "ann@co.com", status: "declined")]),
-    ])])
-    #expect(detect([new], since: [old], enabled: [.description]).map(\.kind) == [.updated([.description])])
-    #expect(detect([new], since: [old], enabled: [.time, .added]).isEmpty)
-
-    let reply = detect([new], since: [old], enabled: [.replies])
-    let text = NotificationText(change: reply[0], emails: [])
-    #expect(text.title == "Reply: Planning" && text.body == "ann@co.com said no")
+    let old = try meeting()
+    let new = try meeting(title: "Planning")
+    let cancelled = try event(#"{"id":"a","status":"cancelled"}"#)
+    #expect(detect([new], since: [old], enabled: [.changed]).map(\.kind) == [.updated([.title(old: "Sync")])])
+    #expect(detect([new], since: [old], enabled: [.added, .cancelled, .replies]).isEmpty)
+    #expect(detect([new], enabled: [.changed, .cancelled, .replies]).isEmpty)
+    #expect(detect([cancelled], since: [old], enabled: [.added, .changed, .replies]).isEmpty)
 }
 
-@Test func eventsIOrganizeAreOffByDefaultExceptReplies() throws {
-    let mine = #","organizer":{"email":"me@co.com","self":true},"attendees":[{"email":"ann@co.com","responseStatus":"\#("REPLY")"}]"#
-    let old = try meeting(extra: mine.replacingOccurrences(of: "REPLY", with: "needsAction"))
-    let new = try meeting(title: "Planning", extra: mine.replacingOccurrences(of: "REPLY", with: "accepted"))
+@Test func onlyRepliesAreReportedForMyOwnEvents() throws {
+    func planned(by organizer: String, title: String = "Sync", reply: String) throws -> GoogleEvent {
+        try meeting(title: title, extra: """
+        ,"organizer":{"email":"\(organizer)"},"attendees":[{"email":"ann@co.com","responseStatus":"\(reply)"}]
+        """)
+    }
+    let old = try planned(by: "me@co.com", reply: "needsAction")
+    let new = try planned(by: "me@co.com", title: "Planning", reply: "declined")
     #expect(detect([new]).isEmpty)
-    #expect(detect([new], enabled: [.added, .organizedByMe]).map(\.kind) == [.added])
-    #expect(detect([new], since: [old]).isEmpty)
-    #expect(detect([new], since: [old], enabled: [.title, .replies]).map(\.kind)
-        == [.updated([.replies([Change.Reply(name: "ann@co.com", status: "accepted")])])])
+    #expect(detect([try event(#"{"id":"a","status":"cancelled"}"#)], since: [old]).isEmpty)
+    #expect(detect([new], since: [old], enabled: [.added, .changed, .cancelled]).isEmpty)
+
+    let reply = detect([new], since: [old])
+    #expect(reply.map(\.kind) == [.updated([.replies([Change.Reply(name: "ann@co.com", status: "declined")])])])
+    let text = NotificationText(change: reply[0], emails: [])
+    #expect(text.title == "Reply: Planning" && text.body == "ann@co.com said no")
+
+    let theirs = [try planned(by: "bob@co.com", reply: "needsAction"), try planned(by: "bob@co.com", reply: "accepted")]
+    #expect(detect([theirs[1]], since: [theirs[0]]).isEmpty)
+}
+
+@Test func declinedEventsAreIgnored() throws {
+    func invite(_ title: String, reply: String, start: String = "2026-12-24T15:00:00Z") throws -> GoogleEvent {
+        try meeting(id: title, title: title, start: start, extra: #","attendees":[{"email":"me@co.com","responseStatus":"\#(reply)"}]"#)
+    }
+    let declined = try invite("a", reply: "declined")
+    var moved = declined
+    moved.location = "Room 2"
+    #expect(detect([declined]).isEmpty)
+    #expect(detect([moved], since: [declined]).isEmpty)
+    #expect(detect([try event(#"{"id":"a","status":"cancelled"}"#)], since: [declined]).isEmpty)
+
+    let removedByMe = try event("""
+    {"id":"a","status":"cancelled","attendees":[{"email":"me@co.com","responseStatus":"declined"}]}
+    """)
+    #expect(detect([removedByMe], since: [try invite("a", reply: "accepted")]).isEmpty)
+
+    let accepted = try invite("b", reply: "accepted", start: "2026-12-25T15:00:00Z")
+    var calendar = SavedCalendar(try JSONDecoder().decode(CalendarInfo.self, from: Data(#"{"id":"me@co.com"}"#.utf8)))
+    calendar.events = ["a": declined, "b": accepted]
+    #expect(calendar.nextEvent(after: now, emails: ["me@co.com"])?.id == "b")
+}
+
+@Test func changesToMyEventsAreReportedWhenGuestsCanEdit() throws {
+    func mine(_ title: String, guests: String) throws -> GoogleEvent {
+        try meeting(title: title, extra: #","organizer":{"email":"me@co.com"},"guestsCanModify":true,"attendees":[\#(guests)]"#)
+    }
+    let ann = #"{"email":"ann@co.com"}"#
+    #expect(detect([try mine("New", guests: ann)], since: [try mine("Old", guests: ann)]).map(\.kind) == [.updated([.title(old: "Old")])])
+    #expect(detect([try mine("New", guests: "")], since: [try mine("Old", guests: "")]).isEmpty)
+    #expect(detect([try mine("New", guests: ann)]).isEmpty)
 }
 
 @Test func buildsNotionLink() throws {
@@ -366,9 +399,9 @@ private actor FakeGoogle {
     let sync = CalendarSync { await google.respond(to: $0) }
     var state = SavedCalendar(CalendarInfo(id: "team#1@co.com", primary: true))
 
-    #expect(try await sync.run(&state, emails: ["me@co.com", "me@home.com"], enabled: NotificationType.defaults, accessToken: "x", now: now).isEmpty)
-    #expect(Set(try await sync.run(&state, emails: ["me@co.com", "me@home.com"], enabled: NotificationType.defaults, accessToken: "x", now: now).map(\.event.title)) == ["Two", "New"])
-    #expect(try await sync.run(&state, emails: ["me@co.com", "me@home.com"], enabled: NotificationType.defaults, accessToken: "x", now: now).map(\.event.title) == ["Newer"])
+    #expect(try await sync.run(&state, emails: ["me@co.com", "me@home.com"], enabled: Set(NotificationType.allCases), accessToken: "x", now: now).isEmpty)
+    #expect(Set(try await sync.run(&state, emails: ["me@co.com", "me@home.com"], enabled: Set(NotificationType.allCases), accessToken: "x", now: now).map(\.event.title)) == ["Two", "New"])
+    #expect(try await sync.run(&state, emails: ["me@co.com", "me@home.com"], enabled: Set(NotificationType.allCases), accessToken: "x", now: now).map(\.event.title) == ["Newer"])
     #expect(state.syncToken == "t3")
 
     let queries = await google.requests.map { $0.url!.query! }

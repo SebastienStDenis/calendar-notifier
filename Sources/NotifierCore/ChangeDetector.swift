@@ -12,20 +12,18 @@ public struct Change: Equatable, Sendable {
         case time(oldStart: EventTime?, oldEnd: EventTime?)
         case location(new: String?)
         case videoLink
-        case description
-        case guests(added: [String], removed: [String])
         case replies([Reply])
         case recurrence
 
-        var type: NotificationType {
+        fileprivate enum Field { case title, time, place, replies, recurrence }
+
+        fileprivate var field: Field {
             switch self {
-            case .title: return .title
-            case .time: return .time
-            case .location, .videoLink: return .location
-            case .description: return .description
-            case .guests: return .guests
-            case .replies: return .replies
-            case .recurrence: return .recurrence
+            case .title: .title
+            case .time: .time
+            case .location, .videoLink: .place
+            case .replies: .replies
+            case .recurrence: .recurrence
             }
         }
     }
@@ -47,23 +45,24 @@ public struct Change: Equatable, Sendable {
     /// Moving a series replaces those occurrences, so nothing about them is worth reporting then.
     func withoutRepeats(of series: Change, rulesChanged: Bool) -> Change? {
         guard case .updated(let seriesDifferences) = series.kind else { return nil }
-        let types = Set(seriesDifferences.map(\.type))
-        if types.contains(.time) || rulesChanged { return nil }
+        let fields = Set(seriesDifferences.map(\.field))
+        if fields.contains(.time) || rulesChanged { return nil }
         guard case .updated(let differences) = kind else { return self }
-        let kept = differences.filter { !types.contains($0.type) }
+        let kept = differences.filter { !fields.contains($0.field) }
         return kept.isEmpty ? nil : Change(kind: .updated(kept), event: event)
     }
 
-    /// Guest replies are never the organizer's own edit, so they ignore the organizedByMe setting.
+    /// Google doesn't say who made a change. On my own events it was me, unless it is a reply or guests can edit.
     func limited(to enabled: Set<NotificationType>, emails: Set<String>) -> Change? {
-        let includesEvent = !event.isOrganized(by: emails) || enabled.contains(.organizedByMe)
+        if event.isDeclined(by: emails) { return nil }
+        let isMine = event.isOrganized(by: emails)
         switch kind {
-        case .added: return includesEvent && enabled.contains(.added) ? self : nil
-        case .cancelled: return includesEvent && enabled.contains(.cancelled) ? self : nil
+        case .added: return !isMine && enabled.contains(.added) ? self : nil
+        case .cancelled: return !isMine && enabled.contains(.cancelled) ? self : nil
         case .updated(let differences):
-            let kept = differences.filter {
-                enabled.contains($0.type) && (includesEvent || $0.type == .replies)
-            }
+            let showsReplies = isMine && enabled.contains(.replies)
+            let showsChanges = (!isMine || event.canBeEditedByGuests(besides: emails)) && enabled.contains(.changed)
+            let kept = differences.filter { $0.field == .replies ? showsReplies : showsChanges }
             return kept.isEmpty ? nil : Change(kind: .updated(kept), event: event)
         }
     }
@@ -122,7 +121,7 @@ public enum ChangeDetector {
         let previous = previousVersion(of: item, in: cache, now: now).flatMap { $0.isCancelled ? nil : $0 }
 
         if item.isCancelled {
-            guard let previous, !previous.hasEnded(by: now) else { return nil }
+            guard let previous, !previous.hasEnded(by: now), !item.isDeclined(by: emails) else { return nil }
             return Change(kind: .cancelled, event: previous)
         }
         guard let previous else {
@@ -159,14 +158,12 @@ public enum ChangeDetector {
         if timeChanged { result.append(.time(oldStart: old.start, oldEnd: old.end)) }
         if (old.location ?? "") != (new.location ?? "") { result.append(.location(new: new.location)) }
         if old.videoLink != new.videoLink { result.append(.videoLink) }
-        if (old.description ?? "") != (new.description ?? "") { result.append(.description) }
         let repeatsChanged = isSplit
             ? old.openEndedRecurrence != new.openEndedRecurrence
             : old.recurrence != new.recurrence
         if repeatsChanged { result.append(.recurrence) }
-        if let before = old.guests(besides: emails), let after = new.guests(besides: emails) {
-            result += guestDifferences(from: before, to: after)
-        }
+        let replies = replies(from: old, to: new, emails: emails)
+        if !replies.isEmpty { result.append(.replies(replies)) }
         return result
     }
 
@@ -177,20 +174,15 @@ public enum ChangeDetector {
         return old.start?.components(parts) != new.start?.components(parts)
     }
 
-    private static func guestDifferences(
-        from old: [String: Person], to new: [String: Person]
-    ) -> [Change.Difference] {
-        var result: [Change.Difference] = []
-        let added = new.filter { old[$0.key] == nil }.map(\.value.name).sorted()
-        let removed = old.filter { new[$0.key] == nil }.map(\.value.name).sorted()
-        if !added.isEmpty || !removed.isEmpty { result.append(.guests(added: added, removed: removed)) }
-
-        let replies = new.compactMap { email, person -> Change.Reply? in
-            guard let before = old[email], let status = person.responseStatus,
-                  status != "needsAction", status != before.responseStatus else { return nil }
+    private static func replies(
+        from old: GoogleEvent, to new: GoogleEvent, emails: Set<String>
+    ) -> [Change.Reply] {
+        guard let before = old.guests(besides: emails), let after = new.guests(besides: emails) else { return [] }
+        return after.compactMap { email, person -> Change.Reply? in
+            guard let earlier = before[email], let status = person.responseStatus,
+                  status != "needsAction", status != earlier.responseStatus else { return nil }
             return Change.Reply(name: person.name, status: status)
         }
-        if !replies.isEmpty { result.append(.replies(replies.sorted { $0.name < $1.name })) }
-        return result
+        .sorted { $0.name < $1.name }
     }
 }

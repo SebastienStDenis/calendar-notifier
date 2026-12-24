@@ -103,9 +103,9 @@ public struct GoogleEvent: Codable, Equatable, Sendable {
     public var iCalUID: String?
     public var organizer: Person?
     public var creator: Person?
-    public var description: String?
     public var attendees: [Person]?
     public var attendeesOmitted: Bool?
+    public var guestsCanModify: Bool?
     public var hangoutLink: String?
     public var conferenceData: ConferenceData?
 
@@ -122,6 +122,16 @@ public struct GoogleEvent: Codable, Equatable, Sendable {
         guard let organizer = organizer?.email else { return false }
         if organizer.hasSuffix("@group.calendar.google.com") { return creator?.email.map(emails.contains) ?? false }
         return emails.contains(organizer)
+    }
+
+    /// Notion Calendar hides declined events, so there would be nothing to open.
+    func isDeclined(by emails: Set<String>) -> Bool {
+        let mine = (attendees ?? []).filter { emails.contains($0.email ?? "") }
+        return !mine.isEmpty && mine.allSatisfy { $0.responseStatus == "declined" }
+    }
+
+    func canBeEditedByGuests(besides emails: Set<String>) -> Bool {
+        guestsCanModify == true && guests(besides: emails)?.isEmpty != true
     }
 
     /// Other people on the event, by email. Nil when Google left some of them out.
