@@ -13,7 +13,7 @@ struct CalendarNotifierApp: App {
         } label: {
             MenuBarIcon(needsAction: !delegate.notifications.isAllowed || delegate.accounts?.needSignIn == true
                 || delegate.gitHub?.needsNewToken == true)
-            if delegate.gitHub?.busyStatus != nil { Text("🚪").accessibilityLabel("Busy on GitHub") }
+            if delegate.gitHub?.isBusy == true { Text("🚪").accessibilityLabel("Busy on GitHub") }
         }
         .menuBarExtraStyle(.window)
     }

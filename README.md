@@ -63,9 +63,9 @@ The app can set your GitHub status to "🚪 Away" and busy during your out of of
 1. Click the settings button, "Connect GitHub", then "Create Token". GitHub opens with the `user` permission ticked. The app only uses it for your status, but the token can change your whole profile.
 2. Create the token, paste it in the app and click "Connect".
 
-While you are busy on GitHub, a door shows next to the menu bar icon and your status shows at the top of the panel. Click "Undo" to clear it. The settings button has two more controls:
+Your GitHub status shows at the top of the panel, with a "Busy" label when busy is on. Click the arrow next to it to clear it. While you are busy, a door shows next to the menu bar icon. The settings button has two more controls:
 
-- **Busy on GitHub:** turn it on or off yourself. If you turn it on, it stays on until you turn it off. If you turn it off during an out of office event, it stays off for the rest of that event.
+- **Busy on GitHub:** turn it on or off yourself. If you turn it on, it replaces your current status with "🚪 Away" and stays on until you turn it off. If you turn it off during an out of office event, it stays off for the rest of that event.
 - **Sync GitHub with Calendar:** follow the out of office events on the main calendar of each account. Other events, such as an all-day "Vacation", don't count.
 
 The calendar never replaces a status you set yourself. Your Mac must be awake when an out of office event starts. GitHub clears the status when it ends, even if your Mac is asleep.
@@ -99,7 +99,7 @@ Your Google sign-in and GitHub token are saved in `~/Library/Application Support
 | `Sources/CalendarNotifier` | Panel, sign-in, notifications, saved data |
 | `Tests` | Tests for `NotifierCore` |
 | `scripts` | Installer and app icon |
-| `assets` | Calendar icon from [Lucide](https://lucide.dev), used under its [ISC license](assets/lucide-license.txt) |
+| `assets` | Calendar icon from [Lucide](https://lucide.dev), used under its [ISC license](assets/lucide-license.txt), and GitHub icon from [Octicons](https://primer.style/octicons), used under its [MIT license](assets/octicons-license.txt) |
 
 If you change the app icon, also change `CFBundleIdentifier` in `Info.plist`. macOS keeps showing the old icon in notifications for an ID it already knows. After that, your Mac asks to allow notifications again, and "Open at Login" and the notification choices go back to their defaults.
 

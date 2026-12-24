@@ -56,7 +56,7 @@ struct Panel: View {
                 Divider()
             }
             if gitHub.isConnected {
-                Toggle("Busy on GitHub", isOn: Binding(get: { gitHub.busyStatus != nil }, set: setBusy))
+                Toggle("Busy on GitHub", isOn: Binding(get: { gitHub.isBusy }, set: setBusy))
                 Toggle("Sync GitHub with Calendar", isOn: Binding(
                     get: { gitHub.syncsWithCalendar }, set: { _ in gitHub.toggleSync() }))
                 Button("Disconnect GitHub", action: disconnectGitHub)
@@ -82,7 +82,7 @@ struct Panel: View {
         VStack(alignment: .leading, spacing: 14) {
             if !notifications.isAllowed { redPill("Enable System Notifications", action: openNotificationSettings) }
             if gitHub.needsNewToken { redPill("Connect GitHub Again", action: connectGitHub) }
-            if let status = gitHub.busyStatus { busyPill(status) }
+            if let status = gitHub.status { statusPill(status) }
             section("Notifications") {
                 types
                     .disabled(!notifications.isAllowed)
@@ -102,21 +102,39 @@ struct Panel: View {
         }
     }
 
-    private func busyPill(_ status: GitHubStatus) -> some View {
-        HStack(spacing: 6) {
-            Text("\(status.emoji) \(status.message)".trimmingCharacters(in: .whitespaces)).fontWeight(.medium).lineLimit(1)
-            Text("Busy on GitHub").foregroundStyle(.secondary).fixedSize()
+    private func statusPill(_ status: GitHubStatus) -> some View {
+        let text = "\(status.emoji) \(status.message)".trimmingCharacters(in: .whitespaces)
+        return HStack(spacing: 8) {
+            Image(nsImage: Self.gitHubIcon).accessibilityLabel("GitHub status")
+            Text(text).fontWeight(.medium).lineLimit(1).truncationMode(.tail).help(text)
             Spacer(minLength: 0)
-            Button { setBusy(false) } label: {
-                Text("Undo").fontWeight(.medium).padding(.horizontal, 10).padding(.vertical, 4)
+            if status.isBusy {
+                Text("Busy")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(Color.orange.mix(with: .primary, by: 0.3))
+                    .fixedSize()
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 2)
+                    .background(.orange.opacity(0.2), in: .capsule)
             }
-            .buttonStyle(HoverButtonStyle(shape: AnyShape(.capsule)))
-            .accessibilityLabel("Clear GitHub status")
+            Button { setBusy(false) } label: {
+                Image(systemName: "arrow.uturn.backward").font(.system(size: 11, weight: .semibold)).frame(width: 24, height: 24)
+            }
+            .buttonStyle(HoverButtonStyle(shape: AnyShape(.circle)))
+            .help("Clear GitHub Status")
+            .accessibilityLabel("Clear GitHub Status")
         }
-        .padding(.leading, 14)
+        .padding(.leading, 12)
         .padding([.vertical, .trailing], 4)
         .background(.quaternary, in: .capsule)
     }
+
+    private static let gitHubIcon: NSImage = {
+        let icon = Bundle.main.image(forResource: "github") ?? NSImage()
+        icon.isTemplate = true
+        icon.size = NSSize(width: 16, height: 16)
+        return icon
+    }()
 
     private func redPill(_ title: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {

@@ -29,7 +29,7 @@ final class GitHub {
         accounts.readsOutOfOffice = isConnected
     }
 
-    var busyStatus: GitHubStatus? { status.flatMap { $0.isBusy ? $0 : nil } }
+    var isBusy: Bool { status?.isBusy == true }
 
     var syncsWithCalendar: Bool { calendarSync.isOn }
 
