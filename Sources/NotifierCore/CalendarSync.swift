@@ -25,6 +25,7 @@ public struct SavedCalendar: Codable, Equatable, Sendable {
     public var isPrimary: Bool
     public var isOn: Bool
     public var syncToken: String?
+    public var lastSync: Date?
     public var events: [String: GoogleEvent] = [:]
 
     public init(_ info: CalendarInfo) {
@@ -49,6 +50,7 @@ public struct SavedCalendar: Codable, Equatable, Sendable {
     public mutating func toggle() {
         isOn.toggle()
         syncToken = nil
+        lastSync = nil
         events = [:]
     }
 }
@@ -66,6 +68,7 @@ public struct AccountState: Codable, Sendable {
                 if let saved = calendars.first(where: { $0.id == info.id }) {
                     calendar.isOn = saved.isOn
                     calendar.syncToken = saved.syncToken
+                    calendar.lastSync = saved.lastSync
                     calendar.events = saved.events
                 }
                 return calendar
@@ -111,10 +114,11 @@ public struct CalendarSync: Sendable {
             saved = [:]
         }
         let changes = isBaseline ? [] : ChangeDetector.changes(
-            in: result.items, since: calendar.events, emails: emails, enabled: enabled, now: now)
+            in: result.items, since: calendar.events, lastSync: calendar.lastSync, emails: emails, enabled: enabled, now: now)
         for item in result.items { saved[item.id] = item }
         calendar.events = saved.filter { $0.value.isSeries || !$0.value.hasEnded(by: now) }
         calendar.syncToken = result.syncToken
+        calendar.lastSync = now
         return changes
     }
 

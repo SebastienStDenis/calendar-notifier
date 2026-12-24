@@ -24,10 +24,11 @@ private func series(id: String = "s", title: String = "Weekly", rule: String = "
 }
 
 private func detect(
-    _ items: [GoogleEvent], since old: [GoogleEvent] = [], enabled: Set<NotificationType> = Set(NotificationType.allCases)
+    _ items: [GoogleEvent], since old: [GoogleEvent] = [], lastSync: Date? = nil,
+    enabled: Set<NotificationType> = Set(NotificationType.allCases)
 ) -> [Change] {
     ChangeDetector.changes(
-        in: items, since: Dictionary(uniqueKeysWithValues: old.map { ($0.id, $0) }),
+        in: items, since: Dictionary(uniqueKeysWithValues: old.map { ($0.id, $0) }), lastSync: lastSync,
         emails: ["me@co.com", "me@home.com"], enabled: enabled, now: now)
 }
 
@@ -265,13 +266,14 @@ private func split(
     #expect(account.calendars.map(\.id) == ["me", "team"] && account.calendars.map(\.isOn) == [true, false])
 
     account.calendars[0].syncToken = "t1"
+    account.calendars[0].lastSync = now
     account.calendars[1].toggle()
     account.update(with: [CalendarInfo(id: "me", summary: "Me", primary: true), CalendarInfo(id: "team", summary: "Product")])
     #expect(account.calendars.map(\.isOn) == [true, true] && account.calendars[0].syncToken == "t1")
-    #expect(account.calendars[1].name == "Product")
+    #expect(account.calendars[0].lastSync == now && account.calendars[1].name == "Product")
 
     account.calendars[0].toggle()
-    #expect(account.calendars[0].syncToken == nil)
+    #expect(account.calendars[0].syncToken == nil && account.calendars[0].lastSync == nil)
 }
 
 @Test func sharedCalendarEventsAreMineOnlyIfICreatedThem() throws {
@@ -445,6 +447,35 @@ private func split(
     #expect(NotionCalendarLink(event: event)?.url != NotionCalendarLink(event: event)?.url)
 }
 
+@Test func repliesFromGuestsInvitedSinceTheLastCheckAreReported() throws {
+    func mine(_ guests: [String: String], created: String = "2026-12-23T11:00:00.000Z", extra: String = "") throws -> GoogleEvent {
+        let attendees = guests.map { #"{"email":"\#($0)@co.com","responseStatus":"\#($1)"}"# }.joined(separator: ",")
+        return try meeting(extra: #","created":"\#(created)","organizer":{"email":"me@co.com"},"attendees":[\#(attendees)]\#(extra)"#)
+    }
+    func subtitles(_ changes: [Change]) -> [String] {
+        changes.map { NotificationText(change: $0, emails: ["me@co.com"]).subtitle }
+    }
+    let lastSync = now - 7200
+    let replied = try mine(["me": "accepted", "ann": "accepted", "bo": "needsAction", "cy": "declined"])
+    let expected = ["ann@co.com accepted", "cy@co.com declined"]
+    #expect(subtitles(detect([replied], since: [try mine(["bo": "needsAction"])])) == expected)
+    #expect(subtitles(detect([replied], lastSync: lastSync)) == expected)
+    #expect(subtitles(detect([try mine(["ann": "accepted"], extra: #","recurrence":["RRULE:FREQ=WEEKLY"]"#)], lastSync: lastSync))
+        == ["ann@co.com accepted"])
+
+    var occurrence = try mine(["ann": "declined"], extra: #","recurringEventId":"a""#)
+    occurrence.id = "a_1"
+    for (reply, expected) in [("needsAction", ["ann@co.com declined"]), ("accepted", ["ann@co.com accepted", "ann@co.com declined"]),
+                              ("declined", ["ann@co.com declined"])] {
+        let weekly = try mine(["ann": reply], extra: #","recurrence":["RRULE:FREQ=WEEKLY"]"#)
+        #expect(subtitles(detect([weekly, occurrence], lastSync: lastSync)).sorted() == expected)
+    }
+
+    #expect(detect([try mine(["ann": "needsAction"])], lastSync: lastSync).isEmpty)
+    #expect(detect([try mine(["ann": "accepted"], created: "2026-12-01T11:00:00.000Z")], lastSync: lastSync).isEmpty)
+    #expect(detect([replied], lastSync: lastSync, enabled: [.added, .changed, .cancelled]).isEmpty)
+}
+
 @Test func allDayRangeExcludesGoogleEndDate() throws {
     let day = NotificationText.timeRange(from: .allDay("2026-12-24"), to: .allDay("2026-12-25"))
     #expect(day.contains("24") && !day.contains("25"))
@@ -480,7 +511,7 @@ private actor FakeGoogle {
     #expect(try await sync.run(&state, emails: ["me@co.com", "me@home.com"], enabled: Set(NotificationType.allCases), accessToken: "x", now: now).isEmpty)
     #expect(Set(try await sync.run(&state, emails: ["me@co.com", "me@home.com"], enabled: Set(NotificationType.allCases), accessToken: "x", now: now).map(\.event.title)) == ["Two", "New"])
     #expect(try await sync.run(&state, emails: ["me@co.com", "me@home.com"], enabled: Set(NotificationType.allCases), accessToken: "x", now: now).map(\.event.title) == ["Newer"])
-    #expect(state.syncToken == "t3")
+    #expect(state.syncToken == "t3" && state.lastSync == now)
 
     let queries = await google.requests.map { $0.url!.query! }
     #expect(await google.requests[0].url!.absoluteString.contains("/calendars/team%231%40co.com/events?"))

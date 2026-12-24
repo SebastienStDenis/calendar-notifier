@@ -93,6 +93,7 @@ public struct ConferenceData: Codable, Equatable, Sendable {
 public struct GoogleEvent: Codable, Equatable, Sendable {
     public var id: String
     public var status: String?
+    public var created: String?
     public var summary: String?
     public var description: String?
     public var location: String?
@@ -133,6 +134,13 @@ public struct GoogleEvent: Codable, Equatable, Sendable {
     func isDeclined(by emails: Set<String>) -> Bool {
         let mine = (attendees ?? []).filter { emails.contains($0.email ?? "") }
         return !mine.isEmpty && mine.allSatisfy { $0.responseStatus == "declined" }
+    }
+
+    func wasCreated(after date: Date) -> Bool {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions.insert(.withFractionalSeconds)
+        guard let created = created.flatMap(formatter.date) else { return false }
+        return created > date
     }
 
     func canBeEditedByGuests(besides emails: Set<String>) -> Bool {

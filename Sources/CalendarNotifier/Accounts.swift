@@ -157,7 +157,7 @@ final class Accounts {
               states[account].calendars[index].isOn,
               states[account].calendars[index].syncToken == calendar.syncToken else { return }
         states[account].calendars[index] = synced
-        let needsSave = unsavedAccounts.contains(email) || calendar.syncToken == nil || synced.events != calendar.events
+        let needsSave = unsavedAccounts.contains(email) || calendar.lastSync == nil || synced.events != calendar.events
         let saved = Result { if needsSave { try save(states[account]) } }
 
         for change in changes {
