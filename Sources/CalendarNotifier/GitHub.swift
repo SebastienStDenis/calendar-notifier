@@ -14,7 +14,6 @@ final class GitHub {
         }
     }
     private var isTokenRejected = false
-    private var setsBusyOnceConnected = false
     private let accounts: Accounts
     private var client: GitHubClient?
     private var lastWork: Task<Void, Error>?
@@ -31,11 +30,9 @@ final class GitHub {
 
     var isConnected: Bool { client != nil }
 
-    var needsToken: Bool { isTokenRejected || !isConnected && (syncsWithCalendar || setsBusyOnceConnected) }
+    var needsToken: Bool { isTokenRejected || !isConnected && syncsWithCalendar }
 
     var isBusy: Bool { status?.isBusy == true }
-
-    var wantsBusy: Bool { isBusy || setsBusyOnceConnected }
 
     var syncsWithCalendar: Bool { calendarSync.isOn }
 
@@ -55,10 +52,6 @@ final class GitHub {
         self.status = status
         accounts.readsOutOfOffice = true
         isTokenRejected = false
-        if setsBusyOnceConnected {
-            setsBusyOnceConnected = false
-            try await setBusy(true)
-        }
         await accounts.checkAll()
         await sync()
     }
@@ -82,10 +75,6 @@ final class GitHub {
     }
 
     func setBusy(_ isBusy: Bool) async throws {
-        guard isConnected else {
-            setsBusyOnceConnected = isBusy
-            return
-        }
         try await run { [self] client in
             if isBusy {
                 try await client.setAway(until: nil)

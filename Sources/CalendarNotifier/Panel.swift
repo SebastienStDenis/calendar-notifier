@@ -55,7 +55,8 @@ struct Panel: View {
                 Button("Manage Accounts") { animate { isManagingAccounts.wrappedValue = true } }
                 Divider()
             }
-            Toggle("Busy on GitHub", isOn: Binding(get: { gitHub.wantsBusy }, set: setBusy))
+            Toggle("Busy on GitHub", isOn: Binding(get: { gitHub.isBusy }, set: setBusy))
+                .disabled(!gitHub.isConnected || gitHub.needsToken)
             Toggle("Sync GitHub with Calendar", isOn: Binding(
                 get: { gitHub.syncsWithCalendar }, set: { _ in gitHub.toggleSync() }))
             if gitHub.isConnected { Button("Disconnect GitHub", action: disconnectGitHub) }
