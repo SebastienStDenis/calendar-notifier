@@ -12,7 +12,6 @@ public struct CalendarStatusSync: Codable, Equatable, Sendable {
         case clear
     }
 
-    /// Whether going out of office sets busy by itself.
     public var isOn = false {
         didSet {
             turnedOffAt = nil
@@ -32,6 +31,7 @@ public struct CalendarStatusSync: Codable, Equatable, Sendable {
     public mutating func nextStep(
         status: GitHubStatus?, events: [OutOfOffice], isComplete: Bool, now: Date
     ) -> Step? {
+        guard isOn else { return nil }
         let isOurs = status.map(isOurs) == true
         if !isOurs { sentEnds = [] }
         let isBusy = status?.isBusy == true
@@ -39,20 +39,20 @@ public struct CalendarStatusSync: Codable, Equatable, Sendable {
         lastSeenEnd = isBusy ? status?.end ?? .distantFuture : nil
 
         let end = Self.busyEnd(events, now: now, turnedOffAt: turnedOffAt)
-        guard isBusy else { return isOn ? end.map(Step.setBusy) : nil }
+        guard isBusy else { return end.map(Step.setBusy) }
         guard isOurs, let statusEnd = status?.end else { return nil }
         guard let end else { return isComplete ? .clear : nil }
         if Self.isSame(statusEnd, end) || (!isComplete && end < statusEnd) { return nil }
         return .setBusy(until: end)
     }
 
-    public mutating func willSetBusy(until end: Date?) {
-        if let end { sentEnds.append(end) }
+    public mutating func willSetBusy(until end: Date) {
+        sentEnds.append(end)
     }
 
-    public mutating func didSetBusy(until end: Date?) {
-        sentEnds = end.map { [$0] } ?? []
-        lastSeenEnd = end ?? .distantFuture
+    public mutating func didSetBusy(until end: Date) {
+        sentEnds = [end]
+        lastSeenEnd = end
     }
 
     public mutating func didClear() {
@@ -64,13 +64,12 @@ public struct CalendarStatusSync: Codable, Equatable, Sendable {
 
     public mutating func willTurnBackOn() { turnedOffAt = nil }
 
-    /// You are out of office, but only you can set busy.
+    /// You are out of office, but turned busy off.
     public func needsYouToSetBusy(_ events: [OutOfOffice], now: Date) -> Bool {
         Self.busyEnd(events, now: now) != nil
-            && (!isOn || Self.busyEnd(events, now: now, turnedOffAt: turnedOffAt) == nil)
+            && Self.busyEnd(events, now: now, turnedOffAt: turnedOffAt) == nil
     }
 
-    /// Without an end you set it by hand outside of events, and only you turn it off.
     private func isOurs(_ status: GitHubStatus) -> Bool {
         guard let end = status.end, status == .busy(until: end) else { return false }
         return sentEnds.contains { Self.isSame($0, end) }

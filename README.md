@@ -54,21 +54,22 @@ To add or remove accounts, choose "Manage Accounts". Click the checkmark when yo
 
 You don't get notifications for events you declined.
 
-A red dot on the menu bar icon means you need to do something. Click the icon, then "Enable System Notifications" or the red refresh icon next to an account to sign in again, or "Connect to GitHub" if you turned on "Set GitHub Busy When Out of Office".
+A red dot on the menu bar icon means you need to do something. Click the icon, then "Enable System Notifications" or the red refresh icon next to an account to sign in again, or "Connect to GitHub" if you turned on "Sync GitHub Busy Status to Calendar".
 
 ### GitHub status
 
 The app can set your GitHub status to busy, with a 🚪 and no text. It replaces the emoji and text you had. Everyone on GitHub can see it.
 
-1. Click the settings button, then "Connect to GitHub".
+1. Click the settings button, then "Sync GitHub Busy Status to Calendar".
 2. Click "Copy & Open GitHub", paste the code on GitHub and allow access. The app connects a few seconds later. It only changes your status, but GitHub has no smaller permission than your whole profile.
-3. To set busy by itself during your out of office events, turn on "Set GitHub Busy When Out of Office" in the same menu.
 
 Only out of office events on the main calendar of each account count. Other events, such as an all-day "Vacation", don't. Your Mac must be awake when the event starts. Going out of office replaces a GitHub status that is not busy. If you are already busy, the app leaves your status alone.
 
-You can also click the settings button, then "Set GitHub Busy". Busy set by the app during an out of office event ends with the event, even if your Mac is asleep. Otherwise it stays until you clear it.
+Busy set by the app ends with the event, even if your Mac is asleep.
 
-While you are busy on GitHub, a door shows next to the menu bar icon and "Busy" at the top of the panel, even if you set it outside the app. Click the ✕ to clear your status. During an out of office event, the app then leaves it clear for the rest of that event, and the panel shows a button to set it again. The button also shows during events when "Set GitHub Busy When Out of Office" is off.
+While you are busy on GitHub, a door shows next to the menu bar icon and "Busy" at the top of the panel, even if you set it outside the app. Click the ✕ to clear your status. During an out of office event, the app then leaves it clear for the rest of that event, and the panel shows a button to set it again.
+
+Turn the setting off to hide all of this and stop using GitHub. If the app already set you to busy, that still ends when the event was due to end.
 
 ### Events you organize
 

@@ -9,6 +9,8 @@ struct Panel: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private let isManagingAccounts = State(initialValue: false)
+    /// Follows `topRows` with an animation. Animating in place would not resize the window smoothly.
+    private let shownRows = State<TopRows?>(initialValue: nil)
 
     var body: some View {
         VStack(spacing: 0) {
@@ -24,6 +26,11 @@ struct Panel: View {
         .task {
             settings.refreshOpensAtLogin()
             await notifications.refreshPermission()
+        }
+        .onAppear { shownRows.wrappedValue = topRows }
+        .onChange(of: topRows) {
+            // The code takes a moment to arrive. Showing something in between would make the panel jump.
+            if !topRows.isRequestingCode { animate { shownRows.wrappedValue = topRows } }
         }
         .onDisappear { isManagingAccounts.wrappedValue = false }
     }
@@ -55,12 +62,7 @@ struct Panel: View {
                 Button("Manage Accounts") { animate { isManagingAccounts.wrappedValue = true } }
                 Divider()
             }
-            if !gitHub.isConnected {
-                Button("Connect to GitHub", action: connectGitHub).disabled(gitHub.signInCode != nil)
-            } else if !gitHub.isBusy {
-                Button("Set GitHub Busy", action: setBusy).disabled(!gitHub.canSetBusy)
-            }
-            Toggle("Set GitHub Busy When Out of Office", isOn: Binding(get: { gitHub.isOn }, set: { _ in gitHub.toggle() }))
+            Toggle("Sync GitHub Busy Status to Calendar", isOn: Binding(get: { gitHub.isOn }, set: { _ in toggleGitHub() }))
             Divider()
             Button("Send Test Notification", action: sendTest).disabled(!notifications.isAllowed)
             Toggle("Open at Login", isOn: Binding(get: { settings.opensAtLogin }, set: setOpensAtLogin))
@@ -77,16 +79,17 @@ struct Panel: View {
     }
 
     private var sections: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            if !notifications.isAllowed { redPill("Enable System Notifications", action: openNotificationSettings) }
-            if let code = gitHub.signInCode {
+        let rows = shownRows.wrappedValue ?? topRows
+        return VStack(alignment: .leading, spacing: 14) {
+            if rows.needsPermission { redPill("Enable System Notifications", action: openNotificationSettings) }
+            if let code = rows.signInCode {
                 signInCard(code)
-            } else if gitHub.needsToken {
+            } else if rows.needsToken {
                 redPill("Connect to GitHub", action: connectGitHub)
             }
-            if gitHub.isBusy {
+            if rows.isBusy {
                 busyPill
-            } else if gitHub.isConnected, gitHub.offersBusy {
+            } else if rows.offersBusy {
                 outOfOfficeRow
             }
             section("Notifications") {
@@ -96,7 +99,12 @@ struct Panel: View {
             }
             section("Accounts") { accountList }
         }
-        .animation(reduceMotion ? nil : .smooth(duration: 0.3), value: gitHub.signInCode)
+    }
+
+    private var topRows: TopRows {
+        TopRows(
+            needsPermission: !notifications.isAllowed, isRequestingCode: gitHub.isRequestingCode, signInCode: gitHub.signInCode,
+            needsToken: gitHub.needsToken && !gitHub.isRequestingCode, isBusy: gitHub.isBusy, offersBusy: gitHub.offersBusy)
     }
 
     private func section(_ title: String, @ViewBuilder content: () -> some View) -> some View {
@@ -174,9 +182,10 @@ struct Panel: View {
     private func redPill(_ title: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(title).fontWeight(.medium).frame(maxWidth: .infinity).padding(8)
-                .foregroundStyle(Color.mutedRed).background(.red.opacity(0.15), in: .capsule)
+                .foregroundStyle(Color.mutedRed)
         }
         .buttonStyle(HoverButtonStyle(shape: AnyShape(.capsule)))
+        .glassEffect(.regular.tint(.red.opacity(0.15)).interactive(), in: .capsule)
     }
 
     private func signInCard(_ code: String) -> some View {
@@ -344,6 +353,13 @@ struct Panel: View {
         }
     }
 
+    private func toggleGitHub() {
+        attempt("Could not connect to GitHub") {
+            await gitHub.toggle()
+            if gitHub.needsToken { try await gitHub.connect() }
+        }
+    }
+
     private func setBusy() {
         attempt("Could not set your GitHub status") { try await gitHub.setBusy() }
     }
@@ -364,7 +380,7 @@ struct Panel: View {
     }
 
     private func attempt(_ failure: String, _ work: @escaping () async throws -> Void) {
-        Task {
+        Task.immediate {
             do { try await work() } catch { showAlert(failure, error.localizedDescription) }
         }
     }
@@ -390,6 +406,15 @@ struct Panel: View {
             showAlert("Could not change this setting", error.localizedDescription)
         }
     }
+}
+
+private struct TopRows: Equatable {
+    let needsPermission: Bool
+    let isRequestingCode: Bool
+    let signInCode: String?
+    let needsToken: Bool
+    let isBusy: Bool
+    let offersBusy: Bool
 }
 
 private struct CalendarRow: View {

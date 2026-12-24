@@ -5,8 +5,6 @@ import NotifierCore
 @Observable
 final class GitHub {
     private(set) var status: GitHubStatus?
-    /// You are out of office, but the app won't set busy by itself.
-    private(set) var offersBusy = false
     /// The code to enter on GitHub while connecting.
     private(set) var signInCode: String?
 
@@ -17,6 +15,7 @@ final class GitHub {
             }
         }
     }
+    private var needsYouToSetBusy = false
     private var isTokenRejected = false
     private let accounts: Accounts
     private var client: GitHubClient?
@@ -36,16 +35,29 @@ final class GitHub {
 
     var needsToken: Bool { isOn && !isConnected }
 
-    var isBusy: Bool { status?.isBusy == true }
+    var isRequestingCode: Bool { signInTask != nil && signInCode == nil }
+
+    var isBusy: Bool { isOn && status?.isBusy == true }
+
+    /// You are out of office, but the app won't set busy by itself.
+    var offersBusy: Bool { isOn && isConnected && !isBusy && needsYouToSetBusy }
 
     var isOn: Bool { calendarSync.isOn }
 
     /// Waits for the calendars, which tell when it should end.
-    var canSetBusy: Bool { isConnected && !isBusy && accounts.haveOutOfOffice }
+    var canSetBusy: Bool { accounts.haveOutOfOffice }
 
-    func toggle() {
+    func toggle() async {
         calendarSync.isOn.toggle()
-        Task { await sync() }
+        status = nil
+        needsYouToSetBusy = false
+        updateLookups()
+        if !isOn {
+            cancelConnecting()
+        } else if isConnected {
+            await sync()
+            if isConnected { await checkCalendarsAndSync() }
+        }
     }
 
     func connect() async throws {
@@ -72,8 +84,7 @@ final class GitHub {
             isTokenRejected = false
         } catch where task.isCancelled { return }
         updateLookups()
-        await accounts.checkAll()
-        await sync()
+        await checkCalendarsAndSync()
     }
 
     func cancelConnecting() {
@@ -94,7 +105,7 @@ final class GitHub {
         }
     }
 
-    /// Ends with the event you are in. Outside of events, it stays until you turn it off.
+    /// Ends with the event you are in.
     func setBusy() async throws {
         try await run { [self] client in
             let current = try await client.status(now: .now)
@@ -102,8 +113,9 @@ final class GitHub {
                 status = current
                 return
             }
+            guard let end = CalendarStatusSync.busyEnd(accounts.allOutOfOffice, now: .now) else { return }
             calendarSync.willTurnBackOn()
-            try await setBusy(until: CalendarStatusSync.busyEnd(accounts.allOutOfOffice, now: .now), client)
+            try await setBusy(until: end, client)
         }
     }
 
@@ -124,7 +136,12 @@ final class GitHub {
         }
     }
 
-    private func setBusy(until end: Date?, _ client: GitHubClient) async throws {
+    private func checkCalendarsAndSync() async {
+        await accounts.checkAll()
+        await sync()
+    }
+
+    private func setBusy(until end: Date, _ client: GitHubClient) async throws {
         calendarSync.willSetBusy(until: end)
         try await client.setBusy(until: end)
         calendarSync.didSetBusy(until: end)
@@ -137,15 +154,15 @@ final class GitHub {
         status = nil
     }
 
-    private func updateLookups() { accounts.readsOutOfOffice = client != nil }
+    private func updateLookups() { accounts.readsOutOfOffice = isOn && client != nil }
 
     /// One at a time, so that a check never undoes what you just clicked.
     private func run(_ work: @escaping @MainActor (GitHubClient) async throws -> Void) async throws {
         let previous = lastWork
         let task = Task {
             _ = await previous?.result
-            guard let client else { return }
-            defer { offersBusy = calendarSync.needsYouToSetBusy(accounts.allOutOfOffice, now: .now) }
+            guard isOn, let client else { return }
+            defer { needsYouToSetBusy = calendarSync.needsYouToSetBusy(accounts.allOutOfOffice, now: .now) }
             do {
                 try await work(client)
                 isTokenRejected = false

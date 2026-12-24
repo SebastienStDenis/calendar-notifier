@@ -7,7 +7,9 @@ final class Accounts {
     private(set) var states = Storage.loadAccounts()
     private(set) var problems: [String: String] = [:]
     private(set) var lastChecked: [String: Date] = [:]
-    var readsOutOfOffice = false
+    var readsOutOfOffice = false {
+        didSet { if !readsOutOfOffice { outOfOffice = [:] } }
+    }
     private var outOfOffice: [String: [OutOfOffice]] = [:]
 
     private var emails: Set<String> { Set(states.map(\.email)) }
@@ -132,7 +134,7 @@ final class Accounts {
                 do {
                     let events = try await sync.outOfOffice(in: main.id, accessToken: token, now: .now)
                     guard states.contains(where: { $0.email == email }) else { return }
-                    outOfOffice[email] = events
+                    if readsOutOfOffice { outOfOffice[email] = events }
                 } catch {
                     failed.append("Out of office")
                 }
