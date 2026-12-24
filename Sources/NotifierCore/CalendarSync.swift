@@ -1,0 +1,176 @@
+import Foundation
+
+public typealias Transport = @Sendable (URLRequest) async throws -> (Data, Int)
+
+public struct HTTPError: Error, LocalizedError {
+    public var status: Int
+    public var body: String
+    public var errorDescription: String? { 
+        status == 403 ? "Google did not allow access to this calendar" : "Google had a problem. Trying again in a minute."
+    }
+}
+
+public struct CalendarInfo: Decodable, Sendable {
+    public var id: String
+    public var summary: String?
+    public var summaryOverride: String?
+    public var primary: Bool?
+}
+
+public struct SavedCalendar: Codable, Equatable, Sendable {
+    public var id: String
+    public var name: String
+    public var isPrimary: Bool
+    public var isOn: Bool
+    public var syncToken: String?
+    public var events: [String: GoogleEvent] = [:]
+
+    public init(_ info: CalendarInfo) {
+        id = info.id
+        name = info.summaryOverride ?? info.summary ?? info.id
+        isPrimary = info.primary == true
+        isOn = isPrimary
+    }
+
+    /// Clears saved events so that turning a calendar back on doesn't report everything it missed.
+    public mutating func toggle() {
+        isOn.toggle()
+        syncToken = nil
+        events = [:]
+    }
+}
+
+public struct AccountState: Codable, Sendable {
+    public var email: String
+    public var calendars: [SavedCalendar] = []
+
+    public init(email: String) { self.email = email }
+
+    public mutating func update(with list: [CalendarInfo]) {
+        calendars = list
+            .map { info in
+                var calendar = SavedCalendar(info)
+                if let saved = calendars.first(where: { $0.id == info.id }) {
+                    calendar.isOn = saved.isOn
+                    calendar.syncToken = saved.syncToken
+                    calendar.events = saved.events
+                }
+                return calendar
+            }
+            .sorted { ($0.isPrimary ? 0 : 1, $0.name) < ($1.isPrimary ? 0 : 1, $1.name) }
+    }
+}
+
+public struct CalendarSync: Sendable {
+    private struct Page<Item: Decodable>: Decodable {
+        var items: [Item]?
+        var nextPageToken: String?
+        var nextSyncToken: String?
+    }
+
+    private let transport: Transport
+
+    public init(transport: @escaping Transport) { self.transport = transport }
+
+    /// The first run records a baseline and reports nothing.
+    public func run(
+        _ calendar: inout SavedCalendar, emails: Set<String>, enabled: Set<NotificationType>, accessToken: String, now: Date
+    ) async throws -> [Change] {
+        let isBaseline = calendar.syncToken == nil
+        var saved = calendar.events
+        var result: (items: [GoogleEvent], syncToken: String?)
+        do {
+            result = try await fetch(
+                calendar.id, syncToken: calendar.syncToken, accessToken: accessToken, now: now)
+        } catch let error as HTTPError where error.status == 410 {
+            result = try await fetch(calendar.id, syncToken: nil, accessToken: accessToken, now: now)
+            result.items += Self.deletedEvents(in: calendar.events, missingFrom: result.items, now: now)
+            saved = [:]
+        }
+        let changes = isBaseline ? [] : ChangeDetector.changes(
+            in: result.items, since: calendar.events, emails: emails, enabled: enabled, now: now)
+        for item in result.items { saved[item.id] = item }
+        calendar.events = saved.filter { $0.value.isSeries || !$0.value.hasEnded(by: now) }
+        calendar.syncToken = result.syncToken
+        return changes
+    }
+
+    /// Leaves out calendars that only share free or busy times.
+    public func calendars(accessToken: String) async throws -> [CalendarInfo] {
+        var query = ["maxResults": "250", "minAccessRole": "reader"]
+        var items: [CalendarInfo] = []
+        while true {
+            let page: Page<CalendarInfo> = try await get(
+                "users/me/calendarList", query: query, accessToken: accessToken)
+            items += page.items ?? []
+            guard let next = page.nextPageToken else { return items }
+            query["pageToken"] = next
+        }
+    }
+
+    public func nextOccurrence(
+        of seriesID: String, in calendarID: String, accessToken: String, now: Date
+    ) async throws -> GoogleEvent? {
+        let page: Page<GoogleEvent> = try await get(
+            "\(eventsPath(calendarID))/\(percentEncode(seriesID))/instances",
+            query: ["timeMin": ISO8601DateFormatter().string(from: now), "maxResults": "25"],
+            accessToken: accessToken)
+        return (page.items ?? [])
+            .filter { $0.start != nil }
+            .min { $0.start!.date < $1.start!.date }
+    }
+
+    /// A full sync can leave out events that were deleted long ago. A series with a fixed
+    /// number of repeats is skipped because it may be missing only because it finished.
+    private static func deletedEvents(
+        in saved: [String: GoogleEvent], missingFrom items: [GoogleEvent], now: Date
+    ) -> [GoogleEvent] {
+        let ids = Set(items.map(\.id))
+        return saved.values
+            .filter { !ids.contains($0.id) && !$0.hasFixedCount && !$0.hasEnded(by: now) }
+            .map { event in
+                var deleted = event
+                deleted.status = "cancelled"
+                return deleted
+            }
+    }
+
+    private func eventsPath(_ calendarID: String) -> String { "calendars/\(percentEncode(calendarID))/events" }
+
+    private func fetch(
+        _ calendarID: String, syncToken: String?, accessToken: String, now: Date
+    ) async throws -> (items: [GoogleEvent], syncToken: String?) {
+        var query = ["maxResults": "2500", "showDeleted": "true"]
+        if let syncToken {
+            query["syncToken"] = syncToken
+        } else {
+            query["timeMin"] = ISO8601DateFormatter().string(from: now)
+        }
+        var items: [GoogleEvent] = []
+        while true {
+            let page: Page<GoogleEvent> = try await get(eventsPath(calendarID), query: query, accessToken: accessToken)
+            items += page.items ?? []
+            guard let next = page.nextPageToken else { return (items, page.nextSyncToken) }
+            query["pageToken"] = next
+        }
+    }
+
+    private func get<Item: Decodable>(
+        _ path: String, query: [String: String], accessToken: String
+    ) async throws -> Page<Item> {
+        let base = "https://www.googleapis.com/calendar/v3/"
+        var request = URLRequest(url: URL(string: base + path + "?" + formEncode(query))!)
+        request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
+        let (data, status) = try await transport(request)
+        guard status == 200 else { throw HTTPError(status: status, body: String(decoding: data, as: UTF8.self)) }
+        return try JSONDecoder().decode(Page<Item>.self, from: data)
+    }
+}
+
+func percentEncode(_ value: String) -> String {
+    value.addingPercentEncoding(withAllowedCharacters: .alphanumerics.union(CharacterSet(charactersIn: "-._~"))) ?? ""
+}
+
+func formEncode(_ values: [String: String]) -> String {
+    values.map { "\($0)=\(percentEncode($1))" }.sorted().joined(separator: "&")
+}

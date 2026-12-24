@@ -1,0 +1,178 @@
+import AppKit
+import NotifierCore
+
+@MainActor
+final class Accounts {
+    private(set) var states = Storage.loadAccounts()
+    private(set) var statusText: [String: String] = [:]
+
+    private var emails: Set<String> { Set(states.map(\.email)) }
+
+    private let notifications: Notifications
+    private let auth: GoogleAuth
+    private let sync: CalendarSync
+    private var accessTokens: [String: GoogleAuth.AccessToken] = [:]
+    private var expiredSignIns: Set<String> = []
+    private var signInServer: SignInServer?
+    private var isChecking = false
+    private var shouldCheckAgain = false
+    /// The same event can be on several calendars. One notification is enough.
+    private var shownThisRound: Set<String> = []
+
+    init(client: OAuthClient, notifications: Notifications) {
+        let transport: Transport = { request in
+            let (data, response) = try await URLSession.shared.data(for: request)
+            return (data, (response as? HTTPURLResponse)?.statusCode ?? 0)
+        }
+        self.notifications = notifications
+        auth = GoogleAuth(client: client, transport: transport)
+        sync = CalendarSync(transport: transport)
+    }
+
+    func signIn() async throws {
+        signInServer?.cancel()
+        let server = try SignInServer()
+        signInServer = server
+        let request = SignInRequest(port: try await server.start())
+        NSWorkspace.shared.open(request.url(clientID: auth.client.clientID))
+        let code = try await server.waitForCode(state: request.state)
+        let (email, refreshToken) = try await auth.exchange(code: code, for: request)
+
+        try Storage.saveRefreshToken(refreshToken, for: email)
+        accessTokens[email] = nil
+        expiredSignIns.remove(email)
+        if !states.contains(where: { $0.email == email }) {
+            let account = AccountState(email: email)
+            try Storage.save(account)
+            states.append(account)
+        }
+        await checkAll()
+    }
+
+    func needsSignIn(_ email: String) -> Bool { expiredSignIns.contains(email) }
+
+    func remove(_ email: String) {
+        states.removeAll { $0.email == email }
+        accessTokens[email] = nil
+        expiredSignIns.remove(email)
+        Storage.remove(email)
+    }
+
+    func toggleCalendar(_ id: String, email: String) throws {
+        guard let account = states.firstIndex(where: { $0.email == email }),
+              let calendar = states[account].calendars.firstIndex(where: { $0.id == id }) else { return }
+        states[account].calendars[calendar].toggle()
+        try Storage.save(states[account])
+    }
+
+    func checkAll() async {
+        guard !isChecking else {
+            shouldCheckAgain = true
+            return
+        }
+        isChecking = true
+        defer { isChecking = false }
+        repeat {
+            shouldCheckAgain = false
+            shownThisRound = []
+            for state in states { await check(state.email) }
+        } while shouldCheckAgain
+    }
+
+    func showTest() async -> Bool {
+        shownThisRound = []
+        let upcoming = states.flatMap { state in
+            state.calendars.flatMap { calendar in
+                calendar.events.values
+                    .filter { !$0.isCancelled && !$0.isSeries && ($0.start?.date ?? .distantPast) > .now }
+                    .map { (state.email, calendar, $0) }
+            }
+        }
+        guard let (email, calendar, event) = upcoming.min(by: { $0.2.start!.date < $1.2.start!.date })
+        else { return false }
+        await show(Change(kind: .added, event: event), occurrence: nil, calendar: calendar, email: email)
+        return true
+    }
+
+    private func check(_ email: String) async {
+        do {
+            let token = try await accessToken(for: email)
+            let list = try await sync.calendars(accessToken: token)
+            guard let index = states.firstIndex(where: { $0.email == email }) else { return }
+            let before = states[index].calendars
+            states[index].update(with: list)
+            if states[index].calendars != before { try Storage.save(states[index]) }
+
+            var failed: [String] = []
+            for calendar in states[index].calendars where calendar.isOn {
+                do {
+                    try await check(calendar, email: email, token: token)
+                } catch {
+                    failed.append(calendar.name)
+                }
+            }
+            expiredSignIns.remove(email)
+            statusText[email] = failed.isEmpty
+                ? "Last checked at \(Date.now.formatted(date: .omitted, time: .shortened))"
+                : "Could not check: \(failed.joined(separator: ", "))"
+        } catch AuthError.signInExpired {
+            statusText[email] = "Signed out"
+            if expiredSignIns.insert(email).inserted {
+                await notifications.show(
+                    title: "Sign in again",
+                    body: "Google signed you out of \(email). Sign in again from the Calendar Notifier menu.")
+            }
+        } catch {
+            if (error as? HTTPError)?.status == 401 { accessTokens[email] = nil }
+            statusText[email] = "Could not check: \(error.localizedDescription)"
+        }
+    }
+
+    private func check(_ calendar: SavedCalendar, email: String, token: String) async throws {
+        var synced = calendar
+        let changes = try await sync.run(
+            &synced, emails: emails, enabled: Storage.enabledTypes, accessToken: token, now: .now)
+
+        // The calendar may have been switched off, or its account removed, while Google was answering.
+        guard let account = states.firstIndex(where: { $0.email == email }),
+              let index = states[account].calendars.firstIndex(where: { $0.id == calendar.id }),
+              states[account].calendars[index].isOn,
+              states[account].calendars[index].syncToken == calendar.syncToken else { return }
+        states[account].calendars[index] = synced
+        let needsSave = calendar.syncToken == nil || synced.events != calendar.events
+        let saved = Result { if needsSave { try Storage.save(states[account]) } }
+
+        for change in changes {
+            var occurrence: GoogleEvent?
+            if change.event.isSeries, change.kind != .cancelled {
+                do {
+                    occurrence = try await sync.nextOccurrence(
+                        of: change.event.id, in: calendar.id, accessToken: token, now: .now)
+                    if occurrence == nil, change.kind == .added { continue }
+                } catch {}
+            }
+            await show(change, occurrence: occurrence, calendar: calendar, email: email)
+        }
+        try saved.get()
+    }
+
+    private func show(_ change: Change, occurrence: GoogleEvent?, calendar: SavedCalendar, email: String) async {
+        let text = NotificationText(change: change, occurrence: occurrence, emails: emails)
+        let key = [change.event.iCalUID ?? change.event.id, text.title, text.subtitle, text.body].joined(separator: "\n")
+        guard shownThisRound.insert(key).inserted else { return }
+
+        let calendarLine = calendar.isPrimary ? "" : "Calendar: \(calendar.name)"
+        await notifications.show(
+            title: text.title, subtitle: text.subtitle,
+            body: [text.body, calendarLine].filter { !$0.isEmpty }.joined(separator: "\n"),
+            link: NotionCalendarLink.url(for: occurrence ?? change.event, accountEmail: email))
+    }
+
+    private func accessToken(for email: String) async throws -> String {
+        if let token = accessTokens[email], token.expires > .now { return token.value }
+        guard let refreshToken = try Storage.refreshToken(for: email) else { throw AuthError.signInExpired }
+        let token = try await auth.refresh(refreshToken, now: .now)
+        accessTokens[email] = token
+        return token.value
+    }
+}

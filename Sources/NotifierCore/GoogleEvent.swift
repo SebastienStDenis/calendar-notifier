@@ -1,0 +1,198 @@
+import Foundation
+
+public enum EventTime: Codable, Equatable, Sendable {
+    case allDay(String)
+    case timed(Date, timeZone: String? = nil)
+
+    private enum CodingKeys: String, CodingKey { case date, dateTime, timeZone }
+
+    public static func == (left: EventTime, right: EventTime) -> Bool {
+        left.isAllDay == right.isAllDay && left.date == right.date
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        if let day = try container.decodeIfPresent(String.self, forKey: .date) {
+            self = .allDay(day)
+        } else {
+            let text = try container.decode(String.self, forKey: .dateTime)
+            guard let date = ISO8601DateFormatter().date(from: text) else {
+                throw DecodingError.dataCorruptedError(
+                    forKey: .dateTime, in: container, debugDescription: "Invalid date-time \(text)")
+            }
+            self = .timed(date, timeZone: try container.decodeIfPresent(String.self, forKey: .timeZone))
+        }
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        switch self {
+        case .allDay(let day): try container.encode(day, forKey: .date)
+        case .timed(let date, let timeZone):
+            try container.encode(ISO8601DateFormatter().string(from: date), forKey: .dateTime)
+            try container.encodeIfPresent(timeZone, forKey: .timeZone)
+        }
+    }
+
+    public var date: Date {
+        switch self {
+        case .timed(let date, _): return date
+        case .allDay(let day): return Self.dayFormatter().date(from: day) ?? .distantPast
+        }
+    }
+
+    public var isAllDay: Bool {
+        if case .allDay = self { return true }
+        return false
+    }
+
+    func advanced(by interval: TimeInterval) -> EventTime {
+        switch self {
+        case .timed(let date, let timeZone): return .timed(date.addingTimeInterval(interval), timeZone: timeZone)
+        case .allDay:
+            let days = Int((interval / 86_400).rounded())
+            let shifted = Calendar.current.date(byAdding: .day, value: days, to: date) ?? date
+            return .allDay(Self.dayFormatter().string(from: shifted))
+        }
+    }
+
+    /// Read in the event's own time zone, so a series keeps the same time across clock changes.
+    func components(_ parts: Set<Calendar.Component>) -> DateComponents {
+        var calendar = Calendar(identifier: .gregorian)
+        if case .timed(_, let timeZone?) = self, let zone = TimeZone(identifier: timeZone) { calendar.timeZone = zone }
+        return calendar.dateComponents(parts, from: date)
+    }
+
+    private static func dayFormatter() -> DateFormatter {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd"
+        return formatter
+    }
+}
+
+public struct Person: Codable, Equatable, Sendable {
+    public var email: String?
+    public var displayName: String?
+    public var `self`: Bool?
+    public var resource: Bool?
+    public var responseStatus: String?
+
+    var name: String { displayName ?? email ?? "Someone" }
+}
+
+public struct ConferenceData: Codable, Equatable, Sendable {
+    public struct EntryPoint: Codable, Equatable, Sendable {
+        public var entryPointType: String?
+        public var uri: String?
+    }
+
+    public var entryPoints: [EntryPoint]?
+}
+
+public struct GoogleEvent: Codable, Equatable, Sendable {
+    public var id: String
+    public var status: String?
+    public var summary: String?
+    public var location: String?
+    public var start: EventTime?
+    public var end: EventTime?
+    public var recurrence: [String]?
+    public var recurringEventId: String?
+    public var originalStartTime: EventTime?
+    public var iCalUID: String?
+    public var organizer: Person?
+    public var creator: Person?
+    public var description: String?
+    public var attendees: [Person]?
+    public var attendeesOmitted: Bool?
+    public var hangoutLink: String?
+    public var conferenceData: ConferenceData?
+
+    public var isCancelled: Bool { status == "cancelled" }
+    public var isSeries: Bool { recurrence != nil }
+    public var title: String { summary.flatMap { $0.isEmpty ? nil : $0 } ?? "(No title)" }
+
+    var videoLink: String? {
+        conferenceData?.entryPoints?.first { $0.entryPointType == "video" }?.uri ?? hangoutLink
+    }
+
+    /// On a shared calendar the calendar itself is the organizer, so the creator decides.
+    func isOrganized(by emails: Set<String>) -> Bool {
+        guard let organizer = organizer?.email else { return false }
+        if organizer.hasSuffix("@group.calendar.google.com") { return creator?.email.map(emails.contains) ?? false }
+        return emails.contains(organizer)
+    }
+
+    /// Other people on the event, by email. Nil when Google left some of them out.
+    func guests(besides emails: Set<String>) -> [String: Person]? {
+        if attendeesOmitted == true { return nil }
+        let people = (attendees ?? []).filter { !emails.contains($0.email ?? "") && $0.resource != true }
+        return Dictionary(people.compactMap { person in person.email.map { ($0, person) } }, uniquingKeysWith: { $1 })
+    }
+
+    /// Editing "this and following" makes Google create a new series named `<original id>_R<date>`.
+    var splitBaseID: String? {
+        guard recurringEventId == nil, let marker = id.range(of: "_R", options: .backwards) else { return nil }
+        return String(id[..<marker.lowerBound])
+    }
+
+    var duration: TimeInterval {
+        guard let start, let end else { return 0 }
+        return end.date.timeIntervalSince(start.date)
+    }
+
+    func hasEnded(by now: Date) -> Bool {
+        if let recurrence {
+            guard let until = Self.untilDate(in: recurrence) else { return false }
+            return until < now
+        }
+        guard let end else { return false }
+        return end.date <= now
+    }
+
+    var hasFixedCount: Bool { recurrence?.contains { $0.contains("COUNT=") } ?? false }
+
+    /// The repeat rules without their end, which Google rewrites when it splits a series.
+    var openEndedRecurrence: [String] {
+        (recurrence ?? []).filter { $0.hasPrefix("RRULE:") }.map { rule in
+            rule.dropFirst(6).split(separator: ";")
+                .filter { !$0.hasPrefix("UNTIL=") && !$0.hasPrefix("COUNT=") }
+                .sorted()
+                .joined(separator: ";")
+        }
+    }
+
+    /// The parts of the start time that stay the same for every occurrence.
+    /// The day of the month counts only when a monthly rule doesn't name its own days.
+    var repeatingTime: DateComponents? {
+        let isPlainMonthly = openEndedRecurrence.contains { $0.contains("FREQ=MONTHLY") && !$0.contains("BY") }
+        return start?.components(isPlainMonthly ? [.day, .hour, .minute] : [.hour, .minute])
+    }
+
+    func occurrence(id: String, at start: EventTime) -> GoogleEvent {
+        var copy = self
+        copy.id = id
+        copy.recurringEventId = self.id
+        copy.recurrence = nil
+        copy.start = start
+        copy.end = start.advanced(by: duration)
+        return copy
+    }
+
+    private static func untilDate(in recurrence: [String]) -> Date? {
+        guard let rule = recurrence.first(where: { $0.hasPrefix("RRULE:") }),
+              let part = rule.dropFirst(6).split(separator: ";").first(where: { $0.hasPrefix("UNTIL=") })
+        else { return nil }
+        let value = String(part.dropFirst(6))
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        if value.contains("T") {
+            formatter.timeZone = TimeZone(identifier: "UTC")
+            formatter.dateFormat = "yyyyMMdd'T'HHmmss'Z'"
+            return formatter.date(from: value)
+        }
+        formatter.dateFormat = "yyyyMMdd"
+        return formatter.date(from: value).flatMap { Calendar.current.date(byAdding: .day, value: 1, to: $0) }
+    }
+}

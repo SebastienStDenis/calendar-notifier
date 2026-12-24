@@ -1,0 +1,324 @@
+import Foundation
+import Testing
+@testable import NotifierCore
+
+private let now = ISO8601DateFormatter().date(from: "2026-12-23T12:00:00Z")!
+
+private func event(_ json: String) throws -> GoogleEvent {
+    try JSONDecoder().decode(GoogleEvent.self, from: Data(json.utf8))
+}
+
+private func meeting(
+    id: String = "a", title: String = "Sync", start: String = "2026-12-24T15:00:00Z",
+    end: String = "2026-12-24T15:30:00Z", extra: String = ""
+) throws -> GoogleEvent {
+    try event("""
+    {"id":"\(id)","status":"confirmed","summary":"\(title)","iCalUID":"\(id)@google.com",
+     "start":{"dateTime":"\(start)"},"end":{"dateTime":"\(end)"}\(extra)}
+    """)
+}
+
+private func series(id: String = "s", title: String = "Weekly", rule: String = "RRULE:FREQ=WEEKLY") throws -> GoogleEvent {
+    try meeting(id: id, title: title, start: "2026-01-01T15:00:00Z", end: "2026-01-01T15:30:00Z",
+                extra: #","recurrence":["\#(rule)"]"#)
+}
+
+private func detect(
+    _ items: [GoogleEvent], since old: [GoogleEvent] = [], enabled: Set<NotificationType> = NotificationType.defaults
+) -> [Change] {
+    ChangeDetector.changes(
+        in: items, since: Dictionary(uniqueKeysWithValues: old.map { ($0.id, $0) }),
+        emails: ["me@co.com", "me@home.com"], enabled: enabled, now: now)
+}
+
+@Test func reportsAddedMovedAndCancelled() throws {
+    let original = try meeting()
+    #expect(detect([original]).map(\.kind) == [.added])
+
+    let moved = try meeting(start: "2026-12-24T16:00:00Z", end: "2026-12-24T16:30:00Z")
+    #expect(detect([moved], since: [original]).map(\.kind) == [.updated([.time(oldStart: original.start, oldEnd: original.end)])])
+
+    let cancelled = detect([try event(#"{"id":"a","status":"cancelled"}"#)], since: [original])
+    #expect(cancelled == [Change(kind: .cancelled, event: original)])
+}
+
+@Test func ignoresNoise() throws {
+    let original = try meeting()
+    let sameInstant = try meeting(start: "2026-12-24T10:00:00-05:00", end: "2026-12-24T10:30:00-05:00",
+                                  extra: #","attendees":[{"email":"x@y.z","responseStatus":"accepted"}]"#)
+    #expect(detect([sameInstant], since: [original]).isEmpty)
+    #expect(detect([try event(#"{"id":"unknown","status":"cancelled"}"#)]).isEmpty)
+    #expect(detect([try meeting(start: "2026-12-01T10:00:00Z", end: "2026-12-01T11:00:00Z")]).isEmpty)
+}
+
+@Test func singleOccurrenceIsComparedWithItsSeries() throws {
+    let extra = #","recurringEventId":"s","originalStartTime":{"dateTime":"2026-12-24T15:00:00Z"}"#
+    let weekly = try series()
+    #expect(detect([try meeting(id: "s_1", title: "Weekly", extra: extra)], since: [weekly]).isEmpty)
+
+    let cancelled = detect([try event(#"{"id":"s_1","status":"cancelled"\#(extra)}"#)], since: [weekly])
+    #expect(cancelled.map(\.kind) == [.cancelled])
+    #expect(cancelled.first?.event.start == .timed(ISO8601DateFormatter().date(from: "2026-12-24T15:00:00Z")!))
+    #expect(cancelled.first?.event.title == "Weekly")
+}
+
+@Test func seriesChangeIsReportedOnce() throws {
+    let extra = #","recurringEventId":"s","originalStartTime":{"dateTime":"2026-12-24T15:00:00Z"}"#
+    let old = [try series(), try meeting(id: "s_1", title: "Weekly", extra: extra)]
+    let changes = detect([try series(title: "Renamed"), try meeting(id: "s_1", title: "Renamed", extra: extra)], since: old)
+    #expect(changes.map(\.event.id) == ["s"])
+}
+
+@Test func thisAndFollowingEditIsOneUpdate() throws {
+    let truncated = try series(rule: "RRULE:FREQ=WEEKLY;UNTIL=20261224T045959Z")
+    let split = try meeting(id: "s_R20261224T150000", title: "Renamed", extra: #","recurrence":["RRULE:FREQ=WEEKLY"]"#)
+    let changes = detect([truncated, split], since: [try series()])
+    #expect(changes.map(\.kind) == [.updated([.title(old: "Weekly")])])
+}
+
+private let editedOccurrence = #","recurringEventId":"s","originalStartTime":{"dateTime":"2026-12-24T15:00:00Z"}"#
+private let shortened = "RRULE:FREQ=WEEKLY;UNTIL=20261224T045959Z"
+
+private func split(
+    id: String = "s_R20261224T150000", title: String = "Weekly", rule: String = "RRULE:FREQ=WEEKLY", extra: String = ""
+) throws -> GoogleEvent {
+    try meeting(id: id, title: title, extra: #","recurrence":["\#(rule)"]\#(extra)"#)
+}
+
+@Test func splitHidesOccurrencesGoogleReplaces() throws {
+    let cancelled = try event(#"{"id":"s_1","status":"cancelled"\#(editedOccurrence)}"#)
+    let renamed = detect([try series(rule: shortened), try split(title: "Renamed"), cancelled], since: [try series()])
+    #expect(renamed.map(\.event.title) == ["Renamed"])
+
+    let inNewSeries = try meeting(id: "n_1", title: "Weekly", extra: #","recurringEventId":"s_R20261224T150000""#)
+    let described = try split(extra: #","description":"Hi""#)
+    #expect(detect([try series(rule: shortened), described, inNewSeries], since: [try series()]).isEmpty)
+}
+
+@Test func movingASeriesHidesItsOccurrencesEvenWhenTimeChangesAreOff() throws {
+    let moved = try meeting(id: "s", title: "Weekly", start: "2026-01-01T17:00:00Z", end: "2026-01-01T17:30:00Z",
+                            extra: #","recurrence":["RRULE:FREQ=WEEKLY"]"#)
+    let cancelled = try event(#"{"id":"s_1","status":"cancelled"\#(editedOccurrence)}"#)
+    #expect(detect([moved, cancelled], since: [try series()], enabled: [.cancelled]).isEmpty)
+}
+
+@Test func cancelledOccurrenceIsReportedWhenTheSeriesOnlyChangedItsText() throws {
+    let described = try meeting(id: "s", title: "Weekly", start: "2026-01-01T15:00:00Z", end: "2026-01-01T15:30:00Z",
+                                extra: #","description":"Hi","recurrence":["RRULE:FREQ=WEEKLY"]"#)
+    let cancelled = try event(#"{"id":"s_1","status":"cancelled"\#(editedOccurrence)}"#)
+    #expect(detect([described, cancelled], since: [try series()]).map(\.kind) == [.cancelled])
+}
+
+@Test func splitReportsRepeatChangesButNotADifferentFirstWeekday() throws {
+    let everyTwoWeeks = try split(rule: "RRULE:FREQ=WEEKLY;INTERVAL=2")
+    #expect(detect([try series(rule: shortened), everyTwoWeeks], since: [try series()]).map(\.kind) == [.updated([.recurrence])])
+
+    let daily = try meeting(id: "s", title: "Daily", start: "2026-12-21T15:00:00Z", end: "2026-12-21T15:30:00Z",
+                            extra: #","recurrence":["RRULE:FREQ=DAILY"]"#)
+    #expect(detect([try split(title: "Daily", rule: "RRULE:FREQ=DAILY")], since: [daily]).isEmpty)
+}
+
+@Test func splitKeepsItsTimeAcrossClockChanges() throws {
+    func inNewYork(_ id: String, _ start: String, _ end: String) throws -> GoogleEvent {
+        try event("""
+        {"id":"\(id)","summary":"Weekly","recurrence":["RRULE:FREQ=WEEKLY"],
+         "start":{"dateTime":"\(start)","timeZone":"America/New_York"},
+         "end":{"dateTime":"\(end)","timeZone":"America/New_York"}}
+        """)
+    }
+    let summer = try inNewYork("s", "2026-07-02T14:00:00Z", "2026-07-02T14:30:00Z")
+    let winter = try inNewYork("s_R20261224T150000", "2026-12-24T15:00:00Z", "2026-12-24T15:30:00Z")
+    #expect(detect([winter], since: [summer]).isEmpty)
+}
+
+@Test func secondSplitIsComparedWithTheFirst() throws {
+    let first = try split(id: "s_R20261210T150000", title: "B")
+    let changes = detect([try split(title: "C")], since: [try series(title: "A", rule: shortened), first])
+    #expect(changes.map(\.kind) == [.updated([.title(old: "B")])])
+}
+
+@Test func splitsMadeAndDeletedBetweenChecks() throws {
+    let cancelled = try ["s", "s_R20261224T150000", "s_R20261231T150000"].map {
+        try event(#"{"id":"\#($0)","status":"cancelled"}"#)
+    }
+    #expect(detect(cancelled, since: [try series()]).map(\.event.id) == ["s"])
+    #expect(detect([try series(), cancelled[1]], since: [try series()]).isEmpty)
+}
+
+@Test func unknownFinishedSplitIsIgnored() throws {
+    let finished = try meeting(id: "s_R20260301T150000", start: "2026-03-01T15:00:00Z", end: "2026-03-01T15:30:00Z",
+                               extra: #","recurrence":["RRULE:FREQ=WEEKLY;UNTIL=20260601T000000Z"]"#)
+    let changes = detect([finished, try series(title: "Renamed")], since: [try series()])
+    #expect(changes.map(\.kind) == [.updated([.title(old: "Weekly")])])
+}
+
+@Test func splitIsNotComparedWithALaterOne() throws {
+    let later = try meeting(id: "s_R20270304T150000", title: "C", start: "2027-03-04T15:00:00Z", end: "2027-03-04T15:30:00Z",
+                            extra: #","recurrence":["RRULE:FREQ=WEEKLY"]"#)
+    let original = try series(title: "A", rule: "RRULE:FREQ=WEEKLY;UNTIL=20270303T045959Z")
+    let changes = detect([try series(title: "A", rule: shortened), try split(title: "B")], since: [original, later])
+    #expect(changes.map(\.kind) == [.updated([.title(old: "A")])])
+}
+
+@Test func monthlySplitReportsANewDay() throws {
+    let monthly = try meeting(id: "s", start: "2026-01-15T15:00:00Z", end: "2026-01-15T15:30:00Z",
+                              extra: #","recurrence":["RRULE:FREQ=MONTHLY"]"#)
+    let moved = try meeting(id: "s_R20270115T150000", start: "2027-01-18T15:00:00Z", end: "2027-01-18T15:30:00Z",
+                            extra: #","recurrence":["RRULE:FREQ=MONTHLY"]"#)
+    #expect(detect([moved], since: [monthly]).map(\.kind) == [.updated([.time(oldStart: monthly.start, oldEnd: monthly.end)])])
+}
+
+@Test func organizerIsShownTheSameOnEveryCalendar() throws {
+    func copy(isOwnCalendar: Bool) throws -> NotificationText {
+        let event = try meeting(extra: #","organizer":{"email":"ann@co.com","self":\#(isOwnCalendar)}"#)
+        return NotificationText(change: Change(kind: .added, event: event), emails: ["me@co.com"])
+    }
+    #expect(try copy(isOwnCalendar: true) == copy(isOwnCalendar: false))
+}
+
+@Test func invitesFromMyOtherAccountAreMine() throws {
+    #expect(detect([try meeting(extra: #","organizer":{"email":"me@home.com"}"#)]).isEmpty)
+}
+
+@Test func seriesWithoutANextDateDoesNotShowAnOldOne() throws {
+    #expect(NotificationText(change: Change(kind: .added, event: try series()), emails: []).subtitle == "Repeating event")
+}
+
+@Test func expiredTokenReportsEventsThatDisappeared() async throws {
+    let google = FakeGoogle([("{}", 410), (#"{"items":[],"nextSyncToken":"t2"}"#, 200)])
+    var state = SavedCalendar(CalendarInfo(id: "team#1@co.com", primary: true))
+    state.syncToken = "t1"
+    let finished = try series(id: "c", rule: "RRULE:FREQ=WEEKLY;COUNT=3")
+    state.events = ["a": try meeting(), "c": finished]
+    let changes = try await CalendarSync { await google.respond(to: $0) }
+        .run(&state, emails: ["me@co.com", "me@home.com"], enabled: NotificationType.defaults, accessToken: "x", now: now)
+    #expect(changes.map(\.event.id) == ["a"] && changes.map(\.kind) == [.cancelled])
+}
+
+@Test func calendarChoicesSurviveAListUpdate() throws {
+    var account = AccountState(email: "me@co.com")
+    account.update(with: [CalendarInfo(id: "team", summary: "Team"), CalendarInfo(id: "me", summary: "Me", primary: true)])
+    #expect(account.calendars.map(\.id) == ["me", "team"] && account.calendars.map(\.isOn) == [true, false])
+
+    account.calendars[0].syncToken = "t1"
+    account.calendars[1].toggle()
+    account.update(with: [CalendarInfo(id: "me", summary: "Me", primary: true), CalendarInfo(id: "team", summary: "Product")])
+    #expect(account.calendars.map(\.isOn) == [true, true] && account.calendars[0].syncToken == "t1")
+    #expect(account.calendars[1].name == "Product")
+
+    account.calendars[0].toggle()
+    #expect(account.calendars[0].syncToken == nil)
+}
+
+@Test func sharedCalendarEventsAreMineOnlyIfICreatedThem() throws {
+    func created(by email: String) throws -> GoogleEvent {
+        try meeting(extra: #","organizer":{"email":"team@group.calendar.google.com","self":true},"creator":{"email":"\#(email)"}"#)
+    }
+    #expect(detect([try created(by: "ann@co.com")]).map(\.kind) == [.added])
+    #expect(detect([try created(by: "me@co.com")]).isEmpty)
+}
+
+@Test func signInWithoutCalendarAccessFails() async throws {
+    let client = try JSONDecoder().decode(OAuthClient.self, from: Data(#"{"installed":{"client_id":"i","client_secret":"s"}}"#.utf8))
+    let auth = GoogleAuth(client: client) { _ in
+        (Data(#"{"access_token":"a","expires_in":3600,"refresh_token":"r","scope":"openid email"}"#.utf8), 200)
+    }
+    await #expect(throws: AuthError.calendarNotAllowed) { try await auth.exchange(code: "c", for: SignInRequest(port: 1)) }
+}
+
+@Test func endingASeriesCountsAsCancelled() throws {
+    let ended = try series(rule: "RRULE:FREQ=WEEKLY;UNTIL=20261222T045959Z")
+    #expect(detect([ended], since: [try series()]).map(\.kind) == [.cancelled])
+}
+
+@Test func reportsOnlyEnabledTypes() throws {
+    func guests(_ list: String) -> String { #","attendees":[\#(list)]"# }
+    let old = try meeting(extra: guests(#"{"email":"ann@co.com","responseStatus":"needsAction"},{"email":"bob@co.com"}"#))
+    let new = try meeting(title: "Planning", extra: #","description":"Hi""#
+        + guests(#"{"email":"ann@co.com","responseStatus":"declined"},{"email":"cat@co.com"}"#))
+
+    let everything = detect([new], since: [old], enabled: Set(NotificationType.allCases))
+    #expect(everything.map(\.kind) == [.updated([
+        .title(old: "Sync"), .description, .guests(added: ["cat@co.com"], removed: ["bob@co.com"]),
+        .replies([Change.Reply(name: "ann@co.com", status: "declined")]),
+    ])])
+    #expect(detect([new], since: [old], enabled: [.description]).map(\.kind) == [.updated([.description])])
+    #expect(detect([new], since: [old], enabled: [.time, .added]).isEmpty)
+
+    let reply = detect([new], since: [old], enabled: [.replies])
+    let text = NotificationText(change: reply[0], emails: [])
+    #expect(text.title == "Reply: Planning" && text.body == "ann@co.com said no")
+}
+
+@Test func eventsIOrganizeAreOffByDefaultExceptReplies() throws {
+    let mine = #","organizer":{"email":"me@co.com","self":true},"attendees":[{"email":"ann@co.com","responseStatus":"\#("REPLY")"}]"#
+    let old = try meeting(extra: mine.replacingOccurrences(of: "REPLY", with: "needsAction"))
+    let new = try meeting(title: "Planning", extra: mine.replacingOccurrences(of: "REPLY", with: "accepted"))
+    #expect(detect([new]).isEmpty)
+    #expect(detect([new], enabled: [.added, .organizedByMe]).map(\.kind) == [.added])
+    #expect(detect([new], since: [old]).isEmpty)
+    #expect(detect([new], since: [old], enabled: [.title, .replies]).map(\.kind)
+        == [.updated([.replies([Change.Reply(name: "ann@co.com", status: "accepted")])])])
+}
+
+@Test func buildsNotionLink() throws {
+    let url = NotionCalendarLink.url(for: try meeting(title: "A & B"), accountEmail: "me+x@co.com")
+    #expect(url?.absoluteString == "cron://showEvent?accountEmail=me%2Bx%40co.com"
+        + "&endDate=2026-12-24T15%3A30%3A00.000Z&iCalUID=a%40google.com&ref=local.calendar-notifier"
+        + "&startDate=2026-12-24T15%3A00%3A00.000Z&title=A%20%26%20B")
+}
+
+@Test func allDayRangeExcludesGoogleEndDate() throws {
+    let day = NotificationText.timeRange(from: .allDay("2026-12-24"), to: .allDay("2026-12-25"))
+    #expect(day.contains("24") && !day.contains("25"))
+}
+
+private actor FakeGoogle {
+    var responses: [(String, Int)]
+    var requests: [URLRequest] = []
+    init(_ responses: [(String, Int)]) { self.responses = responses }
+    func respond(to request: URLRequest) -> (Data, Int) {
+        requests.append(request)
+        let (body, status) = responses.removeFirst()
+        return (Data(body.utf8), status)
+    }
+}
+
+@Test func syncTakesBaselineThenPagesThenRecoversFromExpiredToken() async throws {
+    func item(_ id: String, _ title: String) -> String {
+        """
+        {"id":"\(id)","summary":"\(title)","start":{"date":"2026-12-30"},"end":{"date":"2026-12-31"}}
+        """
+    }
+    let google = FakeGoogle([
+        (#"{"items":[\#(item("a", "One"))],"nextSyncToken":"t1"}"#, 200),
+        (#"{"items":[\#(item("a", "Two"))],"nextPageToken":"p2"}"#, 200),
+        (#"{"items":[\#(item("b", "New"))],"nextSyncToken":"t2"}"#, 200),
+        ("{}", 410),
+        (#"{"items":[\#(item("a", "Two")),\#(item("b", "Newer"))],"nextSyncToken":"t3"}"#, 200),
+    ])
+    let sync = CalendarSync { await google.respond(to: $0) }
+    var state = SavedCalendar(CalendarInfo(id: "team#1@co.com", primary: true))
+
+    #expect(try await sync.run(&state, emails: ["me@co.com", "me@home.com"], enabled: NotificationType.defaults, accessToken: "x", now: now).isEmpty)
+    #expect(Set(try await sync.run(&state, emails: ["me@co.com", "me@home.com"], enabled: NotificationType.defaults, accessToken: "x", now: now).map(\.event.title)) == ["Two", "New"])
+    #expect(try await sync.run(&state, emails: ["me@co.com", "me@home.com"], enabled: NotificationType.defaults, accessToken: "x", now: now).map(\.event.title) == ["Newer"])
+    #expect(state.syncToken == "t3")
+
+    let queries = await google.requests.map { $0.url!.query! }
+    #expect(await google.requests[0].url!.absoluteString.contains("/calendars/team%231%40co.com/events?"))
+    #expect(queries[0].contains("timeMin=") && !queries[0].contains("syncToken"))
+    #expect(queries[2].contains("pageToken=p2") && queries[2].contains("syncToken=t1"))
+    #expect(!queries[2].contains("timeMin"))
+}
+
+@Test func revokedSignInIsRecognised() async throws {
+    let client = try JSONDecoder().decode(OAuthClient.self, from: Data(#"{"installed":{"client_id":"i","client_secret":"s"}}"#.utf8))
+    let auth = GoogleAuth(client: client) { _ in (Data(#"{"error":"invalid_grant"}"#.utf8), 400) }
+    await #expect(throws: AuthError.signInExpired) { try await auth.refresh("r", now: now) }
+}
+
+@Test func readsEmailFromIDToken() {
+    let payload = Data(#"{"email":"me@co.com"}"#.utf8).base64URL
+    #expect(GoogleAuth.email(inIDToken: "h.\(payload).s") == "me@co.com")
+}
