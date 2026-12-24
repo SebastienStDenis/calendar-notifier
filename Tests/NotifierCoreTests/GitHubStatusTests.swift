@@ -10,7 +10,11 @@ private func event(_ start: Double, _ end: Double) -> OutOfOffice { OutOfOffice(
 
 /// Runs checks against a pretend GitHub status.
 private struct Simulation {
-    var sync = CalendarStatusSync()
+    var sync = {
+        var sync = CalendarStatusSync()
+        sync.isOn = true
+        return sync
+    }()
     var status: GitHubStatus?
     var events: [OutOfOffice]
 

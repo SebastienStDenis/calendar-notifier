@@ -4,9 +4,6 @@ import NotifierCore
 @MainActor
 @Observable
 final class GitHub {
-    private(set) var needsToken: Bool {
-        didSet { UserDefaults.standard.set(needsToken, forKey: "needsGitHubToken") }
-    }
     private(set) var status: GitHubStatus?
 
     private var calendarSync: CalendarStatusSync {
@@ -16,14 +13,15 @@ final class GitHub {
             }
         }
     }
+    private var isTokenRejected = false
+    private var setsBusyOnceConnected = false
     private let accounts: Accounts
     private var client: GitHubClient?
     private var lastWork: Task<Void, Error>?
-    private var disableCount = 0
+    private var disconnectCount = 0
 
     init(accounts: Accounts) {
         self.accounts = accounts
-        needsToken = UserDefaults.standard.bool(forKey: "needsGitHubToken")
         let saved = UserDefaults.standard.data(forKey: "calendarStatusSync")
         calendarSync = saved.flatMap { try? JSONDecoder().decode(CalendarStatusSync.self, from: $0) } ?? CalendarStatusSync()
         let token = Storage.gitHubToken()
@@ -33,7 +31,11 @@ final class GitHub {
 
     var isConnected: Bool { client != nil }
 
+    var needsToken: Bool { isTokenRejected || !isConnected && (syncsWithCalendar || setsBusyOnceConnected) }
+
     var isBusy: Bool { status?.isBusy == true }
+
+    var wantsBusy: Bool { isBusy || setsBusyOnceConnected }
 
     var syncsWithCalendar: Bool { calendarSync.isOn }
 
@@ -42,30 +44,33 @@ final class GitHub {
         Task { await sync() }
     }
 
-    func enable() { needsToken = true }
-
     func connect(token: String) async throws {
-        let disablesBefore = disableCount
+        let disconnectsBefore = disconnectCount
         let client = GitHubClient(token: token, transport: Accounts.transport)
         let status = try await client.status(now: .now)
         _ = await lastWork?.result
-        guard disableCount == disablesBefore else { return }
+        guard disconnectCount == disconnectsBefore else { return }
         try Storage.saveGitHubToken(token)
         self.client = client
         self.status = status
         accounts.readsOutOfOffice = true
-        needsToken = false
+        isTokenRejected = false
+        if setsBusyOnceConnected {
+            setsBusyOnceConnected = false
+            try await setBusy(true)
+        }
         await accounts.checkAll()
         await sync()
     }
 
     /// Clears the status only when the calendar set it.
-    func disable() async throws {
-        disableCount += 1
+    func disconnect() async throws {
+        disconnectCount += 1
         defer {
             Storage.removeGitHubToken()
             accounts.readsOutOfOffice = false
-            needsToken = false
+            isTokenRejected = false
+            calendarSync.isOn = false
             status = nil
             calendarSync.didClear()
         }
@@ -77,6 +82,10 @@ final class GitHub {
     }
 
     func setBusy(_ isBusy: Bool) async throws {
+        guard isConnected else {
+            setsBusyOnceConnected = isBusy
+            return
+        }
         try await run { [self] client in
             if isBusy {
                 try await client.setAway(until: nil)
@@ -122,7 +131,7 @@ final class GitHub {
             do {
                 try await work(client)
             } catch {
-                if case GitHubError.tokenRejected = error { needsToken = true }
+                if case GitHubError.tokenRejected = error { isTokenRejected = true }
                 throw error
             }
         }

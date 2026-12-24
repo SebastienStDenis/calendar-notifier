@@ -12,7 +12,7 @@ public struct CalendarStatusSync: Codable, Equatable, Sendable {
         case clear
     }
 
-    public var isOn = true
+    public var isOn = false
     /// The event you were in when you turned busy off is skipped.
     private var turnedOffAt: Date?
     /// Ends the app sent to GitHub, including those that got no answer. They tell its status apart from yours.

@@ -55,16 +55,10 @@ struct Panel: View {
                 Button("Manage Accounts") { animate { isManagingAccounts.wrappedValue = true } }
                 Divider()
             }
-            if gitHub.isConnected {
-                Toggle("Busy on GitHub", isOn: Binding(get: { gitHub.isBusy }, set: setBusy))
-                Toggle("Sync GitHub with Calendar", isOn: Binding(
-                    get: { gitHub.syncsWithCalendar }, set: { _ in gitHub.toggleSync() }))
-            }
-            if gitHub.isConnected || gitHub.needsToken {
-                Button("Disable GitHub Status", action: disableGitHub)
-            } else {
-                Button("Enable GitHub Status", action: gitHub.enable)
-            }
+            Toggle("Busy on GitHub", isOn: Binding(get: { gitHub.wantsBusy }, set: setBusy))
+            Toggle("Sync GitHub with Calendar", isOn: Binding(
+                get: { gitHub.syncsWithCalendar }, set: { _ in gitHub.toggleSync() }))
+            if gitHub.isConnected { Button("Disconnect GitHub", action: disconnectGitHub) }
             Divider()
             Button("Send Test Notification", action: sendTest).disabled(!notifications.isAllowed)
             Toggle("Open at Login", isOn: Binding(get: { settings.opensAtLogin }, set: setOpensAtLogin))
@@ -300,8 +294,8 @@ struct Panel: View {
         attempt("Could not connect to GitHub") { try await gitHub.connect(token: token) }
     }
 
-    private func disableGitHub() {
-        attempt("Could not clear your GitHub status") { try await gitHub.disable() }
+    private func disconnectGitHub() {
+        attempt("Could not clear your GitHub status") { try await gitHub.disconnect() }
     }
 
     private func attempt(_ failure: String, _ work: @escaping () async throws -> Void) {
