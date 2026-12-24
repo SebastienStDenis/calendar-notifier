@@ -90,7 +90,7 @@ struct Panel: View {
     private var enableNotifications: some View {
         Button(action: openNotificationSettings) {
             Text("Enable System Notifications").fontWeight(.medium).frame(maxWidth: .infinity).padding(8)
-                .foregroundStyle(.red).background(.red.opacity(0.15), in: .capsule)
+                .background(.red.opacity(0.15), in: .capsule)
         }
         .buttonStyle(HoverButtonStyle(shape: AnyShape(.capsule)))
     }
@@ -108,7 +108,7 @@ struct Panel: View {
                                 .lineLimit(1)
                                 .help(status(of: account.email))
                                 .padding(.leading, 7)
-                                .padding(.bottom, 4)
+                                .padding(.vertical, 2)
                             ForEach(account.calendars, id: \.id) { calendar in
                                 CalendarRow(calendar: calendar, name: calendar.name == account.email ? "Main Calendar" : calendar.name) { toggle(calendar, in: account) }
                             }
@@ -172,7 +172,8 @@ struct Panel: View {
         Button(action: action) {
             Image(systemName: symbol)
                 .font(.system(size: 10, weight: .bold))
-                .foregroundStyle(.red)
+                // The arrowhead sticks out at the top and pushes the ring below the middle.
+                .offset(y: symbol == "arrow.clockwise" ? -1 : 0)
                 .frame(width: 20, height: 20)
                 .background(.red.opacity(0.15), in: .circle)
         }
