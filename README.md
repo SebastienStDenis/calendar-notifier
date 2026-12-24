@@ -30,7 +30,7 @@ This runs the tests, builds the app, puts it in `~/Applications` and opens it. I
 ### 3. Sign in
 
 1. Allow notifications when your Mac asks.
-2. Click the calendar icon in the menu bar and choose "Add Google account".
+2. Click the calendar icon in the menu bar and choose "Add Google Account".
 3. On the Google page, tick all the calendar boxes.
 
 The first check only saves your current events. You get notifications for changes after that.
@@ -39,16 +39,18 @@ The first check only saves your current events. You get notifications for change
 
 Click the calendar icon in the menu bar.
 
-- **New events:** someone invites you or adds an event.
+- **New Events:** someone invites you or adds an event.
 - **Changes:** the time, place, title or repeat schedule changed. Edits to the description or guest list are not shown.
 - **Cancelled:** an event was cancelled.
 - **Replies:** a guest answered an invitation you sent.
 
 Below that, tick the calendars you want. Only your main calendar is on at first. Click an account to hide or show its calendars.
 
-The settings button at the top has "Open at login" and "Send a test notification". The test shows your next event that has a set time and does not repeat. Click it to check that Notion Calendar opens.
+The settings button at the top is where you add or remove accounts, send a test notification, turn on "Open at Login" and see when your calendars were last checked. The test shows your next event that has a set time and does not repeat. Click it to check that Notion Calendar opens.
 
 You don't get notifications for events you declined.
+
+A red dot on the menu bar icon means you need to do something. Click the icon, then the red button: "Enable System Notifications" or "Sign In Again".
 
 ### Events you organize
 
@@ -83,11 +85,10 @@ Run the tests with `swift test`. They use made-up events and don't contact Googl
 
 ## Fix problems
 
-- **No notifications:** click the calendar icon to see when your account was last checked. Then check that notifications are on for Calendar Notifier in System Settings.
-- **"Signed out":** click the calendar icon and choose "Sign in".
+- **No notifications:** click the calendar icon, then the settings button, to see when your calendars were last checked. Then check that notifications are on for Calendar Notifier in System Settings.
 - **Google blocks the sign-in:** your company may need to approve the app. Send your Google admin the client ID, not the client file.
 
 ## Remove
 
-1. Click the trash icon next to each account, then "Remove". If you don't see it, click the account to show its calendars. Turn off "Open at login", then quit the app.
+1. Click the settings button, then "Remove Account", and remove each account. Turn off "Open at Login", then quit the app.
 2. Delete `~/Applications/Calendar Notifier.app` and `~/Library/Application Support/Calendar Notifier`.

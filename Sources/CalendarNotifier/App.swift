@@ -11,17 +11,35 @@ struct CalendarNotifierApp: App {
                 Panel(accounts: accounts, notifications: delegate.notifications, settings: delegate.settings)
             }
         } label: {
-            Image(nsImage: Self.icon).accessibilityLabel("Calendar Notifier")
+            MenuBarIcon(needsAction: !delegate.notifications.isAllowed || delegate.accounts?.needSignIn == true)
         }
         .menuBarExtraStyle(.window)
     }
+}
 
-    private static let icon: NSImage = {
+private struct MenuBarIcon: View {
+    let needsAction: Bool
+
+    var body: some View {
+        Image(nsImage: needsAction ? Self.redDot : Self.plain)
+            .accessibilityLabel(needsAction ? "Calendar Notifier, needs your attention" : "Calendar Notifier")
+    }
+
+    private static let plain: NSImage = {
         let icon = Bundle.main.image(forResource: "calendar") ?? NSImage()
         icon.isTemplate = true
         icon.size = NSSize(width: 18, height: 18)
         return icon
     }()
+
+    private static let redDot = NSImage(size: plain.size, flipped: false) { rect in
+        plain.draw(in: rect)
+        NSColor.labelColor.set()
+        rect.fill(using: .sourceIn)
+        NSColor.systemRed.setFill()
+        NSBezierPath(ovalIn: NSRect(x: 10.5, y: 1.5, width: 6, height: 6)).fill()
+        return true
+    }
 }
 
 @MainActor
@@ -44,8 +62,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Task {
             while true {
                 await accounts.checkAll()
-                await notifications.refreshPermission()
                 try? await Task.sleep(for: .seconds(60))
+            }
+        }
+        Task {
+            while true {
+                await notifications.refreshPermission()
+                try? await Task.sleep(for: .seconds(5))
             }
         }
     }

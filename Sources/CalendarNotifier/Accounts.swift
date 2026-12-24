@@ -5,7 +5,8 @@ import NotifierCore
 @Observable
 final class Accounts {
     private(set) var states = Storage.loadAccounts()
-    private(set) var statusText: [String: String] = [:]
+    private(set) var problems: [String: String] = [:]
+    private(set) var lastChecked: Date?
 
     private var emails: Set<String> { Set(states.map(\.email)) }
 
@@ -45,6 +46,7 @@ final class Accounts {
         try Storage.saveRefreshToken(refreshToken, for: email)
         accessTokens[email] = nil
         expiredSignIns.remove(email)
+        problems[email] = nil
         if !states.contains(where: { $0.email == email }) {
             let account = AccountState(email: email)
             try save(account)
@@ -53,12 +55,16 @@ final class Accounts {
         await checkAll()
     }
 
+    var needSignIn: Bool { states.contains { needsSignIn($0.email) } }
+
     func needsSignIn(_ email: String) -> Bool { expiredSignIns.contains(email) }
 
     func remove(_ email: String) {
         states.removeAll { $0.email == email }
         accessTokens[email] = nil
         expiredSignIns.remove(email)
+        problems[email] = nil
+        if states.isEmpty { lastChecked = nil }
         Storage.remove(email)
     }
 
@@ -80,6 +86,9 @@ final class Accounts {
             shouldCheckAgain = false
             recentlyShown = recentlyShown.filter { $0.value.date > .now - 180 }
             for state in states { await check(state.email) }
+            if !shouldCheckAgain, !states.isEmpty, states.allSatisfy({ problems[$0.email] == nil && !needsSignIn($0.email) }) {
+                lastChecked = .now
+            }
         } while shouldCheckAgain
     }
 
@@ -103,6 +112,7 @@ final class Accounts {
     }
 
     private func check(_ email: String) async {
+        guard states.contains(where: { $0.email == email }) else { return }
         do {
             let token = try await accessToken(for: email)
             let list = try await sync.calendars(accessToken: token)
@@ -120,11 +130,10 @@ final class Accounts {
                 }
             }
             expiredSignIns.remove(email)
-            statusText[email] = failed.isEmpty
-                ? "Last checked at \(Date.now.formatted(date: .omitted, time: .shortened))"
-                : "Could not check: \(failed.joined(separator: ", "))"
+            problems[email] = failed.isEmpty ? nil : "Could not check: \(failed.joined(separator: ", "))"
+        } catch where !states.contains(where: { $0.email == email }) {
+            // The account was removed while Google was answering.
         } catch AuthError.signInExpired {
-            statusText[email] = "Signed out"
             if expiredSignIns.insert(email).inserted {
                 await notifications.show(
                     title: "Sign in again",
@@ -132,7 +141,7 @@ final class Accounts {
             }
         } catch {
             if (error as? HTTPError)?.status == 401 { accessTokens[email] = nil }
-            statusText[email] = "Could not check: \(error.localizedDescription)"
+            problems[email] = error.localizedDescription
         }
     }
 
