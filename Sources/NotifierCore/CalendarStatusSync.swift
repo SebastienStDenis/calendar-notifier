@@ -1,7 +1,6 @@
 import Foundation
 
 public struct OutOfOffice: Equatable, Sendable {
-    public var id: String
     public var start: Date
     public var end: Date
 }
@@ -14,31 +13,31 @@ public struct CalendarStatusSync: Codable, Equatable, Sendable {
     }
 
     public var isOn = true
-    /// Events during which you turned busy off.
-    private var skipped: Set<String> = []
+    /// The event you were in when you turned busy off is skipped.
+    private var turnedOffAt: Date?
     /// Ends the app sent to GitHub, including those that got no answer. They tell its status apart from yours.
     private var sentEnds: [Date] = []
     private var lastSeen: GitHubStatus?
 
     public init() {}
 
-    /// While some calendars could not be read, `isComplete` is false and nothing is cleared.
+    /// While some calendars could not be read, `isComplete` is false and nothing is cleared or shortened.
     public mutating func nextStep(
         status: GitHubStatus?, events: [OutOfOffice], isComplete: Bool, now: Date
     ) -> Step? {
         if let lastSeen, lastSeen.isBusy, lastSeen.end ?? .distantFuture > now, status?.isBusy != true {
-            skipCurrent(events, now: now)
+            turnedOffAt = now
         }
         lastSeen = status
         if status == nil { sentEnds = [] }
-        if isComplete { skipped.formIntersection(events.map(\.id)) }
         guard isOn else { return nil }
 
         let end = awayEnd(events, now: now)
         guard let status else { return end.map(Step.setAway) }
         guard isOurs(status), let statusEnd = status.end else { return nil }
         guard let end else { return isComplete ? .clear : nil }
-        return Self.isSame(statusEnd, end) ? nil : .setAway(until: end)
+        if Self.isSame(statusEnd, end) || (!isComplete && end < statusEnd) { return nil }
+        return .setAway(until: end)
     }
 
     public mutating func willSetAway(until end: Date) { sentEnds.append(end) }
@@ -53,9 +52,7 @@ public struct CalendarStatusSync: Codable, Equatable, Sendable {
         lastSeen = nil
     }
 
-    public mutating func skipCurrent(_ events: [OutOfOffice], now: Date) {
-        skipped.formUnion(events.filter { $0.start <= now && $0.end > now }.map(\.id))
-    }
+    public mutating func willTurnOff(now: Date) { turnedOffAt = now }
 
     public func isOurs(_ status: GitHubStatus) -> Bool {
         guard let end = status.end else { return false }
@@ -65,7 +62,8 @@ public struct CalendarStatusSync: Codable, Equatable, Sendable {
     /// Events that touch or overlap count as one.
     private func awayEnd(_ events: [OutOfOffice], now: Date) -> Date? {
         var end = now
-        for event in events.sorted(by: { $0.start < $1.start }) where event.start <= end && !skipped.contains(event.id) {
+        for event in events.sorted(by: { $0.start < $1.start }) where event.start <= end {
+            if let turnedOffAt, event.start <= turnedOffAt, event.end > turnedOffAt { continue }
             end = max(end, event.end)
         }
         return end > now ? end : nil

@@ -7,6 +7,9 @@ final class Accounts {
     private(set) var states = Storage.loadAccounts()
     private(set) var problems: [String: String] = [:]
     private(set) var lastChecked: [String: Date] = [:]
+    var readsOutOfOffice = false {
+        didSet { if !readsOutOfOffice { outOfOffice = [:] } }
+    }
     private var outOfOffice: [String: [OutOfOffice]] = [:]
 
     private var emails: Set<String> { Set(states.map(\.email)) }
@@ -127,7 +130,7 @@ final class Accounts {
             if states[index].calendars != before { try save(states[index]) }
 
             var failed: [String] = []
-            if let main = states[index].calendars.first(where: \.isPrimary) {
+            if readsOutOfOffice, let main = states[index].calendars.first(where: \.isPrimary) {
                 do {
                     let events = try await sync.outOfOffice(in: main.id, accessToken: token, now: .now)
                     guard states.contains(where: { $0.email == email }) else { return }

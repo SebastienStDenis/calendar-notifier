@@ -26,6 +26,7 @@ final class GitHub {
         let token = Storage.gitHubToken()
         client = token.map { GitHubClient(token: $0, transport: Accounts.transport) }
         isConnected = token != nil
+        accounts.readsOutOfOffice = isConnected
     }
 
     var busyStatus: GitHubStatus? { status.flatMap { $0.isBusy ? $0 : nil } }
@@ -40,11 +41,14 @@ final class GitHub {
     func connect(token: String) async throws {
         let client = GitHubClient(token: token, transport: Accounts.transport)
         let status = try await client.status(now: .now)
+        _ = await lastWork?.result
         try Storage.saveGitHubToken(token)
         self.client = client
         self.status = status
         isConnected = true
+        accounts.readsOutOfOffice = true
         needsNewToken = false
+        await accounts.checkAll()
         await sync()
     }
 
@@ -52,19 +56,21 @@ final class GitHub {
     func disconnect() async throws {
         defer {
             Storage.removeGitHubToken()
-            client = nil
             isConnected = false
+            accounts.readsOutOfOffice = false
             needsNewToken = false
             status = nil
             calendarSync.didClear()
         }
         try await run { [self] client in
+            // Checks waiting behind this one must not set the status again.
+            defer { self.client = nil }
             if let status = try await client.status(now: .now), calendarSync.isOurs(status) { try await client.clear() }
         }
     }
 
     func setBusy(_ isBusy: Bool) async throws {
-        if !isBusy { calendarSync.skipCurrent(accounts.allOutOfOffice, now: .now) }
+        if !isBusy { calendarSync.willTurnOff(now: .now) }
         try await run { [self] client in
             if isBusy {
                 try await client.setAway(until: nil)
@@ -79,6 +85,7 @@ final class GitHub {
     }
 
     func sync() async {
+        if let end = status?.end, end <= .now { status = nil }
         try? await run { [self] client in
             let current = try await client.status(now: .now)
             status = current

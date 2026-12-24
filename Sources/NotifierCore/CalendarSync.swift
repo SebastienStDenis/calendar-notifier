@@ -159,7 +159,7 @@ public struct CalendarSync: Sendable {
             let page: Page<GoogleEvent> = try await get(eventsURL(calendarID), query: query, accessToken: accessToken)
             events += (page.items ?? []).compactMap { event in
                 guard let start = event.start?.date, let end = event.end?.date else { return nil }
-                return OutOfOffice(id: event.id, start: start, end: end)
+                return OutOfOffice(start: start, end: end)
             }
             guard let next = page.nextPageToken else { return events }
             query["pageToken"] = next
