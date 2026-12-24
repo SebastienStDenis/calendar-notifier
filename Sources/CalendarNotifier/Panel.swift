@@ -186,7 +186,7 @@ struct Panel: View {
     private func signInCard(_ code: String) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text("Enter this code on GitHub").fontWeight(.medium)
+                Text("Enter this code on GitHub")
                 Spacer(minLength: 0)
                 closeButton("Cancel", action: gitHub.cancelConnecting).padding(-6)
             }
@@ -195,14 +195,13 @@ struct Panel: View {
                 Spacer(minLength: 0)
                 Button { openGitHub(copying: code) } label: {
                     Text("Copy & Open GitHub").fontWeight(.medium).padding(.horizontal, 12).frame(height: 28)
-                        .background(.red.opacity(0.15), in: .capsule)
+                        .background(.quaternary, in: .capsule)
                 }
                 .buttonStyle(HoverButtonStyle(shape: AnyShape(.capsule)))
             }
         }
-        .foregroundStyle(Color.mutedRed)
         .padding(12)
-        .background(.red.opacity(0.15), in: .rect(cornerRadius: 16))
+        .glassEffect(in: .rect(cornerRadius: 16))
     }
 
     private var accountList: some View {
