@@ -43,7 +43,10 @@ public struct GitHubClient: Sendable {
             var indicatesLimitedAvailability: Bool
             var expiresAt: String?
         }
-        struct Viewer: Decodable { var status: Status? }
+        struct Viewer: Decodable {
+            var login: String?
+            var status: Status?
+        }
         struct Result: Decodable { var viewer: Viewer? }
         var data: Result?
         var errors: [Failure]?
@@ -60,6 +63,10 @@ public struct GitHubClient: Sendable {
     public init(token: String, transport: @escaping Transport) {
         self.token = token
         self.transport = transport
+    }
+
+    public func accountName() async throws -> String? {
+        try await send("query { viewer { login } }")?.viewer?.login
     }
 
     public func status(now: Date) async throws -> GitHubStatus? {

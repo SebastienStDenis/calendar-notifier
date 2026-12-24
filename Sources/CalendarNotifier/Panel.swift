@@ -58,13 +58,12 @@ struct Panel: View {
 
     private var settingsMenu: some View {
         Menu {
-            if !accounts.states.isEmpty {
+            if hasAccounts {
                 Button("Manage Accounts") { animate { isManagingAccounts.wrappedValue = true } }
                 Divider()
             }
             Toggle("Sync GitHub Busy Status to Calendar", isOn: Binding(get: { gitHub.isOn }, set: { _ in toggleGitHub() }))
             if gitHub.isNotBusy { Button("Set GitHub Busy", action: setBusy).disabled(!gitHub.canSetBusy) }
-            if gitHub.isConnected { Button("Disconnect GitHub") { Task { await gitHub.disconnect() } } }
             Divider()
             Button("Send Test Notification", action: sendTest).disabled(!notifications.isAllowed)
             Toggle("Open at Login", isOn: Binding(get: { settings.opensAtLogin }, set: setOpensAtLogin))
@@ -99,7 +98,17 @@ struct Panel: View {
                     .disabled(!notifications.isAllowed)
                     .allowsHitTesting(notifications.isAllowed)
             }
-            section("Accounts") { accountList }
+            section("Accounts") {
+                VStack(spacing: 0) {
+                    gitHubAccount
+                        // Leaves room for the outline, which would be clipped.
+                        .padding(EdgeInsets(top: 1, leading: 1, bottom: 7, trailing: 1))
+                        .unfolded(isManagingAccounts.wrappedValue && gitHub.isConnected)
+                        .padding(.horizontal, -1)
+                        .offset(y: -1)
+                    accountList
+                }
+            }
         }
     }
 
@@ -209,6 +218,24 @@ struct Panel: View {
         }
         .padding(12)
         .glassEffect(in: .rect(cornerRadius: 16))
+    }
+
+    private var hasAccounts: Bool { !accounts.states.isEmpty || gitHub.isConnected }
+
+    private var gitHubAccount: some View {
+        HStack(spacing: 8) {
+            redIcon("minus", "Disconnect GitHub", isShown: true, action: disconnectGitHub).frame(width: 18, height: 16)
+            Image(nsImage: Self.gitHubIcon).accessibilityLabel("GitHub")
+            Text(gitHub.accountName ?? "GitHub").fontWeight(.medium).lineLimit(1).truncationMode(.middle).offset(y: -1)
+                // The minus button is wider than its frame, which narrows the gap on the other side of the logo.
+                .padding(.leading, -1)
+            Spacer(minLength: 0)
+        }
+        .padding(12)
+        .glassEffect(in: .rect(cornerRadius: 16))
+        .task(id: isManagingAccounts.wrappedValue) {
+            if isManagingAccounts.wrappedValue, gitHub.isConnected, gitHub.accountName == nil { await gitHub.loadAccountName() }
+        }
     }
 
     private var accountList: some View {
@@ -340,7 +367,14 @@ struct Panel: View {
         animate {
             accounts.remove(email)
             if settings.collapsedAccounts.contains(email) { settings.toggleCollapsed(email) }
-            if accounts.states.isEmpty { isManagingAccounts.wrappedValue = false }
+            if !hasAccounts { isManagingAccounts.wrappedValue = false }
+        }
+    }
+
+    private func disconnectGitHub() {
+        animate {
+            Task.immediate { await gitHub.disconnect() }
+            if !hasAccounts { isManagingAccounts.wrappedValue = false }
         }
     }
 

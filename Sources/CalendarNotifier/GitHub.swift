@@ -8,6 +8,10 @@ final class GitHub {
     /// The code to enter on GitHub while connecting.
     private(set) var signInCode: String?
 
+    private(set) var accountName = UserDefaults.standard.string(forKey: "gitHubAccountName") {
+        didSet { UserDefaults.standard.set(accountName, forKey: "gitHubAccountName") }
+    }
+
     private var calendarSync: CalendarStatusSync {
         didSet {
             if calendarSync != oldValue {
@@ -82,16 +86,25 @@ final class GitHub {
             }
             guard let token = try await task.value, !task.isCancelled else { return }
             try Storage.saveGitHubToken(token)
+            accountName = nil
             client = GitHubClient(token: token, transport: Accounts.transport)
             isTokenRejected = false
         } catch where task.isCancelled { return }
         updateLookups()
+        await loadAccountName()
         await checkCalendarsAndSync()
+    }
+
+    func loadAccountName() async {
+        let name = try? await client?.accountName()
+        guard client != nil else { return }
+        accountName = name
     }
 
     /// Also turns syncing off, so that the app does not ask you to connect again.
     func disconnect() async {
         Storage.removeGitHubToken()
+        UserDefaults.standard.removeObject(forKey: "gitHubAccountName")
         client = nil
         if isOn { await toggle() }
     }

@@ -243,6 +243,13 @@ func turningOffBusySetElsewhereSkipsTheCurrentEvent(status: GitHubStatus?) {
     #expect(try await read("null") == nil)
 }
 
+@Test func readsTheAccountName() async throws {
+    let name = try await GitHubClient(token: "t") { _ in
+        (Data(#"{"data":{"viewer":{"login":"octocat"}}}"#.utf8), 200)
+    }.accountName()
+    #expect(name == "octocat")
+}
+
 @Test func sendsTheStatus() async throws {
     try await GitHubClient(token: "t") { request in
         let body = try JSONSerialization.jsonObject(with: request.httpBody!) as! [String: Any]
