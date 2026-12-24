@@ -62,7 +62,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private(set) lazy var gitHub = GitHub(accounts: accounts)
     private var activity: NSObjectProtocol?
 
-    func application(_ application: NSApplication, open urls: [URL]) { urls.forEach(accounts.finishSignIn) }
+    func application(_ application: NSApplication, open urls: [URL]) {
+        for url in urls where !accounts.finishSignIn(url) {
+            showAlert("This sign-in link is not active", "If your account is not in the Calendar Notifier menu, add it again.")
+        }
+    }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         activity = ProcessInfo.processInfo.beginActivity(

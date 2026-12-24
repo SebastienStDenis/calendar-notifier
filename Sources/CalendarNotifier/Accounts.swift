@@ -42,7 +42,7 @@ final class Accounts {
         sync = CalendarSync(transport: Self.transport)
     }
 
-    func finishSignIn(_ url: URL) { googleSignIn?.receive(url) }
+    func finishSignIn(_ url: URL) -> Bool { googleSignIn?.receive(url) ?? false }
 
     func signIn() async throws {
         googleSignIn?.cancel()
@@ -59,7 +59,6 @@ final class Accounts {
             try save(account)
             states.append(account)
         }
-        await checkAll()
     }
 
     var needSignIn: Bool { states.contains { needsSignIn($0.email) } }

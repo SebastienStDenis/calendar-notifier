@@ -346,6 +346,8 @@ struct Panel: View {
         Task {
             do {
                 try await accounts.signIn()
+                showAlert("Signed in to Google", "Click the calendar icon in the menu bar to choose your calendars.")
+                await accounts.checkAll()
             } catch SignInError.cancelled {
             } catch {
                 showAlert("Could not sign in", error.localizedDescription)

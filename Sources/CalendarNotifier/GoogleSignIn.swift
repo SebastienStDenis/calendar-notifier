@@ -18,13 +18,16 @@ final class GoogleSignIn {
         return try await withCheckedThrowingContinuation { continuation = $0 }
     }
 
-    func receive(_ url: URL) {
+    /// False when this sign-in is not waiting for the answer.
+    func receive(_ url: URL) -> Bool {
+        guard continuation != nil else { return false }
         do {
-            guard let code = try request.code(in: url) else { return }
+            guard let code = try request.code(in: url) else { return false }
             finish(.success(code))
         } catch {
             finish(.failure(error))
         }
+        return true
     }
 
     func cancel() { finish(.failure(SignInError.cancelled)) }
