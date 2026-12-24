@@ -11,9 +11,10 @@ struct CalendarNotifierApp: App {
                 Panel(accounts: accounts, gitHub: gitHub, notifications: delegate.notifications, settings: delegate.settings)
             }
         } label: {
-            MenuBarIcon(needsAction: !delegate.notifications.isAllowed || delegate.accounts?.needSignIn == true
-                || delegate.gitHub?.needsToken == true)
-            if delegate.gitHub?.isBusy == true { Text("🚪").accessibilityLabel("Busy on GitHub") }
+            MenuBarIcon(
+                needsAction: !delegate.notifications.isAllowed || delegate.accounts?.needSignIn == true
+                    || delegate.gitHub?.needsToken == true,
+                isBusy: delegate.gitHub?.isBusy == true)
         }
         .menuBarExtraStyle(.window)
     }
@@ -21,10 +22,12 @@ struct CalendarNotifierApp: App {
 
 private struct MenuBarIcon: View {
     let needsAction: Bool
+    let isBusy: Bool
 
     var body: some View {
-        Image(nsImage: needsAction ? Self.redDot : Self.plain)
-            .accessibilityLabel(needsAction ? "Calendar Notifier, needs your attention" : "Calendar Notifier")
+        Image(nsImage: needsAction || isBusy ? Self.marked(needsAction: needsAction, isBusy: isBusy) : Self.plain)
+            .accessibilityLabel(
+                "Calendar Notifier" + (needsAction ? ", needs your attention" : "") + (isBusy ? ", busy on GitHub" : ""))
     }
 
     private static let plain: NSImage = {
@@ -34,13 +37,21 @@ private struct MenuBarIcon: View {
         return icon
     }()
 
-    private static let redDot = NSImage(size: plain.size, flipped: false) { rect in
-        plain.draw(in: rect)
-        NSColor.labelColor.set()
-        rect.fill(using: .sourceIn)
-        NSColor.systemRed.setFill()
-        NSBezierPath(ovalIn: NSRect(x: 10.5, y: 1.5, width: 6, height: 6)).fill()
-        return true
+    /// The door is part of the image because the menu bar ignores the size of text.
+    private static func marked(needsAction: Bool, isBusy: Bool) -> NSImage {
+        let door = NSAttributedString(string: "🚪", attributes: [.font: NSFont.systemFont(ofSize: 10)])
+        let size = NSSize(width: plain.size.width + (isBusy ? 3 + door.size().width : 0), height: plain.size.height)
+        return NSImage(size: size, flipped: false) { rect in
+            plain.draw(in: NSRect(origin: .zero, size: plain.size))
+            NSColor.labelColor.set()
+            rect.fill(using: .sourceIn)
+            if needsAction {
+                NSColor.systemRed.setFill()
+                NSBezierPath(ovalIn: NSRect(x: 10.5, y: 1.5, width: 6, height: 6)).fill()
+            }
+            if isBusy { door.draw(at: NSPoint(x: plain.size.width + 3, y: (rect.height - door.size().height) / 2)) }
+            return true
+        }
     }
 }
 
