@@ -2,7 +2,7 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-	<key>CFBundleIdentifier</key><string>local.calendar-notifier</string>
+	<key>CFBundleIdentifier</key><string>local.calendar-notifier.app</string>
 	<key>CFBundleName</key><string>Calendar Notifier</string>
 	<key>CFBundleExecutable</key><string>CalendarNotifier</string>
 	<key>CFBundleIconFile</key><string>AppIcon</string>

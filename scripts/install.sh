@@ -22,8 +22,6 @@ swift build -c release
 rm -rf build
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" build/AppIcon.iconset
 cp Info.plist "$app/Contents/"
-# macOS can keep showing an old icon in notifications if the version stays the same.
-plutil -replace CFBundleVersion -string "$(date +%y%m%d.%H%M%S)" "$app/Contents/Info.plist"
 cp "$(swift build -c release --show-bin-path)/CalendarNotifier" "$app/Contents/MacOS/"
 cp assets/calendar.svg "$app/Contents/Resources/"
 swift scripts/make-icon.swift assets/calendar.svg build/AppIcon.iconset
