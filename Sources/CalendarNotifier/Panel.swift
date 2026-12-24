@@ -82,6 +82,7 @@ struct Panel: View {
                                 ForEach(account.calendars, id: \.id) { calendar in
                                     CalendarRow(calendar: calendar, name: calendar.name == account.email ? "Main calendar" : calendar.name) { toggle(calendar, in: account) }
                                 }
+                                removeButton(account.email)
                             }
                         }
                     }
@@ -119,17 +120,21 @@ struct Panel: View {
             if accounts.needsSignIn(email) {
                 Button("Sign in again", action: addAccount).controlSize(.small)
             }
-            Button { remove(email) } label: {
-                Image(systemName: "xmark")
-                    .font(.system(size: 11, weight: .semibold))
-                    .frame(width: 26, height: 26)
-                    .background(.quaternary, in: .circle)
-                    .contentShape(.circle)
-            }
-            .buttonStyle(.plain)
-            .foregroundStyle(.secondary)
-            .accessibilityLabel("Remove \(email)")
         }
+    }
+
+    private func removeButton(_ email: String) -> some View {
+        Button { remove(email) } label: {
+            HStack(spacing: 8) {
+                Image(systemName: "xmark").font(.caption.weight(.semibold)).frame(width: 18)
+                Text("Remove account").font(.subheadline)
+            }
+            .padding(.vertical, 4)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(.secondary)
+        .accessibilityLabel("Remove account \(email)")
     }
 
     private var types: some View {

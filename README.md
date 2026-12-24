@@ -89,5 +89,5 @@ Run the tests with `swift test`. They use made-up events and don't contact Googl
 
 ## Remove
 
-1. Click the x next to each account and choose "Remove", turn off "Open at login", then quit the app.
+1. Under each account's calendars, click "Remove account" and confirm. Turn off "Open at login", then quit the app.
 2. Delete `~/Applications/Calendar Notifier.app` and `~/Library/Application Support/Calendar Notifier`.
