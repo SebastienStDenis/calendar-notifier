@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Calendar Notifier</title>
+  <meta name="description" content="A Mac menu bar app that notifies you when your Google Calendar changes.">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main>
+    <h1>Calendar Notifier</h1>
+    <p>Calendar Notifier is a free Mac menu bar app that tells you when your Google Calendar changes.</p>
+    <p><a class="download" href="https://github.com/SebastienStDenis/calendar-notifier/releases/latest/download/CalendarNotifier.dmg">Download for Mac</a></p>
+    <p class="muted">Needs macOS 26 or later and Notion Calendar.</p>
+
+    <h2>What it does</h2>
+    <ul>
+      <li>Sends a macOS notification when someone else adds, changes or cancels an event on your calendar, or when a guest replies to your invite.</li>
+      <li>Opens the event in Notion Calendar when you click the notification.</li>
+      <li>Works with several Google accounts, and lets you choose which calendars and which kinds of changes to hear about.</li>
+      <li>Can set your GitHub status to busy when you're out of office, if you connect GitHub.</li>
+    </ul>
+
+    <h2>Why it asks for your Google data</h2>
+    <p>When you add a Google account, Calendar Notifier asks for permission to see:</p>
+    <ul>
+      <li><strong>Your email address</strong>, to show which account is which and to tell your own events and replies from other people's.</li>
+      <li><strong>Your list of calendars</strong>, so you can choose which ones to be notified about.</li>
+      <li><strong>Your events</strong>, to notice changes and describe them in notifications, and to know when you're out of office.</li>
+      <li><strong>Your organization's directory</strong>, to show people's names instead of their email addresses.</li>
+    </ul>
+    <p>It can't change anything in your Google account. The app saves your Google data only on your Mac. If you connect GitHub, it sends GitHub the time your out of office ends. The <a href="privacy">privacy policy</a> has the details.</p>
+  </main>
+  <footer>
+    <a href="privacy">Privacy Policy</a> · <a href="terms">Terms of Service</a> · <a href="https://github.com/SebastienStDenis/calendar-notifier">Source code</a>
+  </footer>
+</body>
+</html>
