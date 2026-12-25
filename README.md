@@ -2,8 +2,6 @@
 
 A Mac menu bar app that tells you when something changes on your Google Calendar. It can also set your GitHub status to busy when you're out of office.
 
-It only reads your calendar. It never changes it.
-
 ## Install
 
 You need:
@@ -12,7 +10,7 @@ You need:
 - Notion Calendar
 - Apple's command line tools (`xcode-select --install`)
 
-Then run:
+Download this code, then run this in its folder:
 
 ```
 scripts/install.sh
@@ -24,18 +22,19 @@ To update, run `git pull`, then run the script again.
 
 ## Good to know
 
-- You usually won't be notified about your own changes. Google doesn't say who made a change, so the app has to guess. If guests can edit your event, you'll see your own edits too. If only you can edit it, you'll only see replies.
-- For the GitHub status, the app only looks at out of office events on your main calendar.
+- If guests are allowed to edit an event you created, you'll be notified about your own edits too. Google doesn't say who made a change.
+- Your GitHub status changes for "Out of office" events on your main calendar. Other events, like an all-day "Vacation", don't count.
 
-## If you fork this
+## If Google won't let you sign in
 
-The app has a Google client ID written into the code, so you'll need your own:
+The app signs in using a Google Cloud project that belongs to one company. If your Google account is somewhere else, you need to make your own project and point the app to it:
 
 1. [Create a Google Cloud project](https://console.cloud.google.com/projectcreate).
-2. Turn on the [Calendar API](https://console.cloud.google.com/apis/library/calendar-json.googleapis.com) and the [People API](https://console.cloud.google.com/apis/library/people.googleapis.com).
-3. Open [Google Auth Platform](https://console.cloud.google.com/auth/overview) and set the audience to "Internal". This needs Google Workspace.
-4. [Create a client](https://console.cloud.google.com/auth/clients). Pick "iOS" and use the bundle ID from `Info.plist`.
-5. Put the new client ID in `Accounts.swift` and its "iOS URL scheme" in `Info.plist`.
+2. In that project, turn on the [Calendar API](https://console.cloud.google.com/apis/library/calendar-json.googleapis.com) and the [People API](https://console.cloud.google.com/apis/library/people.googleapis.com).
+3. Open [Google Auth Platform](https://console.cloud.google.com/auth/overview) and set it up. When it asks who the audience is, choose "Internal". This needs a work or school account (Google Workspace).
+4. [Create a client](https://console.cloud.google.com/auth/clients) and choose "iOS" as the type. When it asks for a bundle ID, copy the `CFBundleIdentifier` value from the `Info.plist` file.
+5. Google now shows a client ID and an "iOS URL scheme". Replace the old client ID in `Sources/CalendarNotifier/Accounts.swift` and the old URL scheme in `Info.plist` with these.
+6. Run `scripts/install.sh` again.
 
 ## Tests
 
@@ -45,7 +44,7 @@ swift test
 
 ## Uninstall
 
-Turn off "Open at Login" and quit the app. Then delete:
+In the app's settings, turn off "Open at Login". Quit the app, then delete:
 
 - `~/Applications/Calendar Notifier.app`
 - `~/Library/Application Support/Calendar Notifier`
