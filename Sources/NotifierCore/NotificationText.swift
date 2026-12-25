@@ -35,7 +35,7 @@ public struct NotificationText: Equatable, Sendable {
 
     private static func describe(_ differences: [Change.Difference], location: String) -> String {
         if case .reply(let reply) = differences.first { return describe(reply) }
-        if differences.contains(.location), !differences.contains(where: [.date, .time].contains) {
+        if differences.contains(.location), !differences.contains(.date), !differences.contains(.time) {
             if location.isEmpty { return "Location removed" }
             return location.contains("http") ? "Location changed" : "Location changed to \(location)"
         }
