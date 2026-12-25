@@ -256,7 +256,7 @@ struct Panel: View {
             signIn: connectGitHub, remove: disconnectGitHub
         ) {
             CheckRow(name: "Sync Busy Status From Calendar", isOn: gitHub.isSyncOn, toggle: toggleGitHubSync)
-            Text("If your status is visible only to an organization, clear it on GitHub so the app can update it.")
+            Text("If your status is scoped to an organization, clear it on GitHub first so the app can update it.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .padding(.horizontal, 7)
