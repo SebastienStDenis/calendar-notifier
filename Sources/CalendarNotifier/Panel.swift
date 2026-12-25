@@ -48,10 +48,13 @@ struct Panel: View {
     private var updatePill: some View {
         HStack(spacing: 0) {
             Button(action: installUpdate) {
-                Text(updates.isInstalling ? "Updating…" : "Update")
-                    .font(.subheadline.weight(.medium))
-                    .padding(.horizontal, 10)
-                    .frame(height: 28)
+                HStack(spacing: 5) {
+                    Image(nsImage: Self.updateIcon).accessibilityHidden(true)
+                    Text(updates.isInstalling ? "Updating…" : "Update").font(.subheadline.weight(.medium))
+                }
+                .padding(.leading, 8)
+                .padding(.trailing, updates.isInstalling ? 10 : 6)
+                .frame(height: 28)
             }
             .buttonStyle(HoverButtonStyle(shape: AnyShape(.capsule)))
             .disabled(updates.isInstalling)
@@ -196,12 +199,15 @@ struct Panel: View {
         .accessibilityLabel(label)
     }
 
-    private static let gitHubIcon: NSImage = {
-        let icon = Bundle.main.image(forResource: "github") ?? NSImage()
+    private static let gitHubIcon = icon("github", size: 16)
+    private static let updateIcon = icon("update", size: 14)
+
+    private static func icon(_ name: String, size: CGFloat) -> NSImage {
+        let icon = Bundle.main.image(forResource: name) ?? NSImage()
         icon.isTemplate = true
-        icon.size = NSSize(width: 16, height: 16)
+        icon.size = NSSize(width: size, height: size)
         return icon
-    }()
+    }
 
     private func redPill(_ title: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
