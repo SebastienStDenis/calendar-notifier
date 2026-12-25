@@ -12,11 +12,11 @@ You need macOS 26 or later and Notion Calendar.
 2. Open it. macOS blocks it the first time, so go to System Settings > Privacy & Security and click "Open Anyway".
 3. Click the calendar icon in the menu bar and choose "Add Google Account". Check all the boxes when Google asks.
 
-To build it yourself instead, delete any downloaded copy, install Apple's command line tools (`xcode-select --install`), clone this repo and run `make install`.
+To build it yourself instead of steps 1 and 2, delete any downloaded copy, install Apple's command line tools (`xcode-select --install`), clone this repo and run `make install`.
 
 ## Updates
 
-When there is an update, click "Update" in the menu. Every merge into `main` that changes the app publishes one.
+When there is an update, click "Update" in the menu. Merges into `main` that change the app publish one.
 
 ## Using your own Google Cloud project
 
