@@ -24,7 +24,7 @@ When there is an update, a red dot shows in the menu bar. Click the calendar ico
 
 To update from your clone instead, run `git pull` and then `make install`.
 
-To release an update, change `CFBundleShortVersionString` in `Info.plist` on `main`. GitHub then builds the app and publishes it as a release.
+Every merge into `main` that changes the app is built by GitHub and published as a release.
 
 ## Using your own Google Cloud project
 

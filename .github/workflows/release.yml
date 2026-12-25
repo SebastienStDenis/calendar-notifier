@@ -3,6 +3,7 @@ name: Release
 on:
   push:
     branches: [main]
+    paths-ignore: ["**.md", "Tests/**"]
 
 permissions:
   contents: write
@@ -16,11 +17,13 @@ jobs:
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v7
-      - name: Publish the version in Info.plist if it is new
+        with:
+          fetch-depth: 0 # The version is the number of commits.
+      - run: swift test
+      - run: scripts/build.sh --arch arm64 --arch x86_64
+      - name: Publish
         run: |
-          tag="v$(plutil -extract CFBundleShortVersionString raw Info.plist)"
-          if gh release view "$tag" >/dev/null 2>&1; then exit 0; fi
-          swift test
-          scripts/build.sh --arch arm64 --arch x86_64
-          ditto -c -k --keepParent "build/Calendar Notifier.app" build/CalendarNotifier.zip
-          gh release create "$tag" build/CalendarNotifier.zip --target "$GITHUB_SHA" --generate-notes
+          app="build/Calendar Notifier.app"
+          version="$(plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist")"
+          ditto -c -k --keepParent "$app" build/CalendarNotifier.zip
+          gh release create "v$version" build/CalendarNotifier.zip --target "$GITHUB_SHA" --generate-notes

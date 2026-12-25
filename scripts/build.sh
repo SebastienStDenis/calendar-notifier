@@ -14,6 +14,7 @@ swift build -c release "$@" >"$log" 2>&1
 rm -rf build
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" build/AppIcon.iconset
 cp Info.plist "$app/Contents/"
+plutil -replace CFBundleShortVersionString -string "1.$(git rev-list --count HEAD)" "$app/Contents/Info.plist"
 cp "$(swift build -c release "$@" --show-bin-path)/CalendarNotifier" "$app/Contents/MacOS/"
 cp assets/calendar.svg assets/github.svg assets/update.svg "$app/Contents/Resources/"
 swift scripts/make-icon.swift assets/calendar.svg build/AppIcon.iconset
