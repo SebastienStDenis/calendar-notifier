@@ -30,6 +30,12 @@ final class Settings {
 
     func setOpensAtLogin(_ isOn: Bool) throws {
         defer { refreshOpensAtLogin() }
+        UserDefaults.standard.set(true, forKey: "hasSetOpensAtLogin")
         if isOn { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
+    }
+
+    /// Does nothing once the setting has been changed, so that turning it off is never undone.
+    func openAtLoginByDefault() {
+        if !UserDefaults.standard.bool(forKey: "hasSetOpensAtLogin") { try? setOpensAtLogin(true) }
     }
 }
