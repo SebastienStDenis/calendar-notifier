@@ -482,7 +482,11 @@ struct Panel: View {
     }
 
     private func installUpdate() {
-        attempt("Could not update") { try await updates.install() }
+        Task.immediate {
+            do { try await updates.install() } catch {
+                showAlert("Could not update", "Check your internet connection or try again later.")
+            }
+        }
     }
 
     private func openNotificationSettings() {

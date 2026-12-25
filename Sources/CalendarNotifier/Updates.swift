@@ -1,9 +1,7 @@
 import AppKit
 import NotifierCore
 
-struct UpdateError: Error, LocalizedError {
-    var errorDescription: String? { "The download did not work. You still have your current version, so you can try again." }
-}
+struct UpdateError: Error {}
 
 @MainActor
 @Observable
