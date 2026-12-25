@@ -1,0 +1,29 @@
+name: Release
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["**.md", "Tests/**"]
+
+permissions:
+  contents: write
+
+concurrency: release
+
+jobs:
+  release:
+    runs-on: xcode-27
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # The version is the number of commits.
+      - run: swift test
+      - run: scripts/build.sh --arch arm64 --arch x86_64
+      - name: Publish
+        run: |
+          app="build/Calendar Notifier.app"
+          version="$(plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist")"
+          ditto -c -k --keepParent "$app" build/CalendarNotifier.zip
+          gh release create "v$version" build/CalendarNotifier.zip --target "$GITHUB_SHA" --generate-notes

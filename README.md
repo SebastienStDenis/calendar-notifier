@@ -13,12 +13,18 @@ You need:
 Clone this repo and run:
 
 ```
-scripts/install.sh
+make install
 ```
 
 Then click the calendar icon in the menu bar and choose "Add Google Account". When Google asks what the app can access, check all the boxes.
 
-To update, run `git pull` and then `scripts/install.sh`.
+## Updates
+
+When there is an update, a red dot shows in the menu bar. Click the calendar icon and then "Update" to install it, or the X to skip it. You can still install a skipped update from the settings.
+
+To update from your clone instead, run `git pull` and then `make install`.
+
+Every merge into `main` that changes the app is built by GitHub and published as a release. Merges close together can share one.
 
 ## Using your own Google Cloud project
 
@@ -29,7 +35,8 @@ The app is hard-coded to use an existing Google Cloud project. If you don't have
 3. Set up [Google Auth Platform](https://console.cloud.google.com/auth/overview) and choose "Internal" as the audience. This needs a Google Workspace account.
 4. [Create a client](https://console.cloud.google.com/auth/clients) with the type "iOS". For the bundle ID, use the `CFBundleIdentifier` value in `Info.plist`.
 5. Google will show you a client ID and an iOS URL scheme. Put the client ID in `Sources/CalendarNotifier/Accounts.swift` and the URL scheme in `Info.plist`, replacing the old ones.
-6. Run `scripts/install.sh` again.
+6. Push your changes to a public fork with GitHub Actions turned on, and put its name in `Sources/CalendarNotifier/Updates.swift`. Otherwise an update replaces your version with this one.
+7. Run `make install` again.
 
 ## Tests
 

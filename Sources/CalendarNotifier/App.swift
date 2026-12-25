@@ -7,11 +7,11 @@ struct CalendarNotifierApp: App {
 
     var body: some Scene {
         MenuBarExtra {
-            Panel(accounts: delegate.accounts, gitHub: delegate.gitHub, notifications: delegate.notifications, settings: delegate.settings)
+            Panel(accounts: delegate.accounts, gitHub: delegate.gitHub, notifications: delegate.notifications, settings: delegate.settings, updates: delegate.updates)
         } label: {
             MenuBarIcon(
                 needsAction: !delegate.notifications.isAllowed || delegate.accounts.needSignIn
-                    || delegate.gitHub.needsSignIn,
+                    || delegate.gitHub.needsSignIn || delegate.updates.isUnseen,
                 isBusy: delegate.gitHub.isBusy)
         }
         .menuBarExtraStyle(.window)
@@ -59,6 +59,7 @@ private struct MenuBarIcon: View {
 final class AppDelegate: NSObject, NSApplicationDelegate {
     let notifications = Notifications()
     let settings = Settings()
+    let updates = Updates()
     private(set) lazy var accounts = Accounts(notifications: notifications, settings: settings)
     private(set) lazy var gitHub = GitHub(accounts: accounts)
     private var activity: NSObjectProtocol?
@@ -84,6 +85,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             while true {
                 await notifications.refreshPermission()
                 try? await Task.sleep(for: .seconds(5))
+            }
+        }
+        Task {
+            while true {
+                await updates.check()
+                try? await Task.sleep(for: .seconds(3600))
             }
         }
     }

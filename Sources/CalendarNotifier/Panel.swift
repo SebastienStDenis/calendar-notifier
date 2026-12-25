@@ -6,6 +6,7 @@ struct Panel: View {
     let gitHub: GitHub
     let notifications: Notifications
     let settings: Settings
+    let updates: Updates
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private let isManagingAccounts = State(initialValue: false)
@@ -38,9 +39,30 @@ struct Panel: View {
     private var header: some View {
         HStack {
             Text("Calendar Notifier").font(.headline)
+            if updates.isUnseen || updates.isInstalling { updatePill.padding(.vertical, -6) }
             Spacer()
             if isManagingAccounts.wrappedValue { doneButton } else { settingsMenu }
         }
+    }
+
+    private var updatePill: some View {
+        HStack(spacing: 0) {
+            Button(action: installUpdate) {
+                HStack(spacing: 5) {
+                    Image(nsImage: Self.updateIcon).accessibilityHidden(true)
+                    Text(updates.isInstalling ? "Updating…" : "Update").font(.subheadline.weight(.medium))
+                }
+                .padding(.leading, 8)
+                .padding(.trailing, updates.isInstalling ? 10 : 6)
+                .frame(height: 28)
+            }
+            .buttonStyle(HoverButtonStyle(shape: AnyShape(.capsule)))
+            .disabled(updates.isInstalling)
+            if !updates.isInstalling {
+                closeButton("Skip This Update") { animate { updates.skip() } }.padding(.trailing, 2)
+            }
+        }
+        .glassEffect(in: .capsule)
     }
 
     private var doneButton: some View {
@@ -58,6 +80,11 @@ struct Panel: View {
 
     private var settingsMenu: some View {
         Menu {
+            if let release = updates.available {
+                Button(updates.isInstalling ? "Updating…" : "Update to \(release.version)", action: installUpdate)
+                    .disabled(updates.isInstalling)
+                Divider()
+            }
             if hasAccounts {
                 Button("Manage Accounts") { animate { isManagingAccounts.wrappedValue = true } }
                 Divider()
@@ -167,12 +194,15 @@ struct Panel: View {
         .accessibilityLabel(label)
     }
 
-    private static let gitHubIcon: NSImage = {
-        let icon = Bundle.main.image(forResource: "github") ?? NSImage()
+    private static let gitHubIcon = icon("github", size: 16)
+    private static let updateIcon = icon("update", size: 14)
+
+    private static func icon(_ name: String, size: CGFloat) -> NSImage {
+        let icon = Bundle.main.image(forResource: name) ?? NSImage()
         icon.isTemplate = true
-        icon.size = NSSize(width: 16, height: 16)
+        icon.size = NSSize(width: size, height: size)
         return icon
-    }()
+    }
 
     private func redPill(_ title: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
@@ -447,6 +477,14 @@ struct Panel: View {
         Task {
             if await !accounts.showTest() {
                 showAlert("No event to test with", "The test needs an upcoming event that has a set time and does not repeat.")
+            }
+        }
+    }
+
+    private func installUpdate() {
+        Task.immediate {
+            do { try await updates.install() } catch {
+                showAlert("Could not update", "Check your internet connection or try again later.")
             }
         }
     }
