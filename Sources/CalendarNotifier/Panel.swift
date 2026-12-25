@@ -255,6 +255,14 @@ struct Panel: View {
             Self.gitHubID, name: gitHub.accountName ?? "GitHub", icon: Self.gitHubIcon, needsSignIn: gitHub.needsSignIn,
             signIn: connectGitHub, remove: disconnectGitHub
         ) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.yellow).accessibilityHidden(true)
+                Text("If your status is scoped to an organization, clear it on GitHub first so the app can update it.")
+                    .foregroundStyle(.secondary)
+            }
+            .font(.caption)
+            .padding(.horizontal, 7)
+            .padding(.top, 2)
             CheckRow(name: "Sync Busy Status From Calendar", isOn: gitHub.isSyncOn, toggle: toggleGitHubSync)
             statusLine(gitHub.problem ?? lastChecked(gitHub.lastChecked))
         }
