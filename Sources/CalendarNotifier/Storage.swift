@@ -12,6 +12,12 @@ enum Storage {
     private static let tokensFolder = folder.appending(path: "Tokens")
     private static let gitHubTokenFile = tokensFolder.appending(path: "github")
 
+    /// Earlier versions let macOS save answers from Google and GitHub here.
+    static func removeCache() {
+        guard let id = Bundle.main.bundleIdentifier else { return }
+        try? FileManager.default.removeItem(at: .cachesDirectory.appending(path: id))
+    }
+
     static func loadAccounts() -> [AccountState] {
         let files = (try? FileManager.default.contentsOfDirectory(at: accountsFolder, includingPropertiesForKeys: nil)) ?? []
         return files
