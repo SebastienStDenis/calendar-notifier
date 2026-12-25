@@ -331,8 +331,9 @@ struct Panel: View {
                         .frame(width: 18)
                     HStack(spacing: 4) {
                         Image(nsImage: icon).resizable().frame(width: 14, height: 14).accessibilityLabel(iconLabel)
-                        // Lowercase text looks lower than the icons beside it.
-                        Text(name).fontWeight(.medium).lineLimit(1).truncationMode(.middle).offset(y: -1)
+                        // Text looks lower than the icons beside it, and more so without capitals.
+                        Text(name).fontWeight(.medium).lineLimit(1).truncationMode(.middle)
+                            .offset(y: name == name.lowercased() ? -1 : -0.5)
                     }
                     Spacer(minLength: 0)
                 }
