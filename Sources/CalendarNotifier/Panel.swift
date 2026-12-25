@@ -116,7 +116,7 @@ struct Panel: View {
 
     private var busyPill: some View {
         HStack(spacing: 4) {
-            busyLabel
+            busyLabel()
             closeButton("Clear GitHub Status", action: clearBusy)
         }
         .padding(.leading, 12)
@@ -130,13 +130,10 @@ struct Panel: View {
             Text("You're out of office").foregroundStyle(.secondary)
             Spacer(minLength: 0)
             Button(action: setBusy) {
-                HStack(spacing: 6) {
-                    Text("Set").fontWeight(.medium)
-                    busyLabel
-                }
-                .padding(.leading, 12)
-                .padding(.trailing, 6)
-                .frame(height: 32)
+                busyLabel(verb: "Set")
+                    .padding(.leading, 12)
+                    .padding(.trailing, 6)
+                    .frame(height: 32)
             }
             .buttonStyle(HoverButtonStyle(shape: AnyShape(.capsule)))
             .glassEffect(.regular.interactive(), in: .capsule)
@@ -145,9 +142,10 @@ struct Panel: View {
         }
     }
 
-    private var busyLabel: some View {
+    private func busyLabel(verb: String? = nil) -> some View {
         HStack(spacing: 6) {
             Image(nsImage: Self.gitHubIcon).accessibilityLabel("GitHub status")
+            if let verb { Text(verb).fontWeight(.medium) }
             HStack(spacing: 4) {
                 // The emoji has empty space on both sides, which would make the gaps around it look wider.
                 Text("🚪").fixedSize().frame(width: 11).accessibilityHidden(true)
@@ -210,8 +208,7 @@ struct Panel: View {
     private func accountCards(_ rows: OptionalRows) -> some View {
         let isManaging = isManagingAccounts.wrappedValue
         let hasGoogle = !accounts.states.isEmpty
-        let offersGitHub = !rows.hasGitHub && rows.signInCode == nil && (isManaging || !hasGoogle)
-        return VStack(spacing: 0) {
+        return VStack(spacing: 8) {
             card {
                 VStack(alignment: .leading, spacing: 6) {
                     ForEach(accounts.states, id: \.email) { googleAccount($0) }
@@ -223,19 +220,16 @@ struct Panel: View {
             card {
                 if rows.hasGitHub { gitHubAccount }
                 addRow("Add GitHub Account", action: connectGitHub)
-                    .unfolded(offersGitHub)
+                    .unfolded(!rows.hasGitHub && rows.signInCode == nil)
                 if let code = rows.signInCode, !(isManaging && rows.hasGitHub) { signInCard(code).padding(.top, rows.hasGitHub ? 6 : 0) }
             }
-            // Leaves room for the outline, which would be clipped.
-            .padding(EdgeInsets(top: 8, leading: 1, bottom: 1, trailing: 1))
-            .unfolded(rows.hasGitHub || rows.signInCode != nil || offersGitHub)
-            .padding(.horizontal, -1)
         }
     }
 
     private func card(@ViewBuilder content: () -> some View) -> some View {
         VStack(alignment: .leading, spacing: 0, content: content)
             .padding(6)
+            .clipShape(.rect(cornerRadius: 16))
             .glassEffect(in: .rect(cornerRadius: 16))
     }
 
