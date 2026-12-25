@@ -12,9 +12,9 @@ scripts/install.sh
 
 Run it again to update.
 
-## Other companies
+## Forks
 
-The built-in Google client ID only works for one company. For another, create an "iOS" [OAuth client](https://console.cloud.google.com/auth/clients) with an "Internal" audience, the [Calendar](https://console.cloud.google.com/apis/library/calendar-json.googleapis.com) and [People](https://console.cloud.google.com/apis/library/people.googleapis.com) APIs on and the bundle ID from `Info.plist`. Put its client ID in `Accounts.swift` and its URL scheme in `Info.plist`.
+The Google client ID is hard-coded to one Google Cloud project, so forks need their own. In a new project, turn on the [Calendar](https://console.cloud.google.com/apis/library/calendar-json.googleapis.com) and [People](https://console.cloud.google.com/apis/library/people.googleapis.com) APIs, set the audience to "Internal" (Google Workspace only) and create an "iOS" [OAuth client](https://console.cloud.google.com/auth/clients) with the bundle ID from `Info.plist`. Then change the client ID in `Accounts.swift` and the URL scheme in `Info.plist`.
 
 ## License
 
