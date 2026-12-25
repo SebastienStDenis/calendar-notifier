@@ -39,7 +39,7 @@ struct Panel: View {
     private var header: some View {
         HStack {
             Text("Calendar Notifier").font(.headline)
-            if updates.isUnseen { updatePill.padding(.vertical, -6) }
+            if updates.isUnseen || updates.isInstalling { updatePill.padding(.vertical, -6) }
             Spacer()
             if isManagingAccounts.wrappedValue { doneButton } else { settingsMenu }
         }
