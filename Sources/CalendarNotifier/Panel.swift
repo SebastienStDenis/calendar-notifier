@@ -263,7 +263,7 @@ struct Panel: View {
             .font(.caption)
             .padding(.horizontal, 7)
             .padding(.top, 2)
-            CheckRow(name: "Sync Busy Status From Calendar", isOn: gitHub.isSyncOn, toggle: toggleGitHubSync)
+            CheckRow(name: "Sync Busy Status From Calendar OOO", isOn: gitHub.isSyncOn, toggle: toggleGitHubSync)
             statusLine(gitHub.problem ?? lastChecked(gitHub.lastChecked))
         }
         .task { if gitHub.accountName == nil { await gitHub.loadAccountName() } }
