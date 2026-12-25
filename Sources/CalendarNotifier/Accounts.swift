@@ -30,8 +30,11 @@ final class Accounts {
 
     private static let clientID = "475660065778-tria5mmugngucr2o6hh6p1jf7cfb68kc.apps.googleusercontent.com"
 
+    /// The shared session saves answers and access tokens in the Caches folder.
+    private nonisolated static let session = URLSession(configuration: .ephemeral)
+
     static let transport: Transport = { request in
-        let (data, response) = try await URLSession.shared.data(for: request)
+        let (data, response) = try await session.data(for: request)
         return (data, (response as? HTTPURLResponse)?.statusCode ?? 0)
     }
 

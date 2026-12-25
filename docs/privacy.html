@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Privacy Policy - Calendar Notifier</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <nav><a href="./">Calendar Notifier</a></nav>
+  <main>
+    <h1>Privacy Policy</h1>
+    <p class="muted">Last updated December 25, 2026</p>
+    <p>Calendar Notifier is a Mac app made by Sébastien St-Denis. It runs on your Mac and has no server of its own, so the developer never receives your data. It has no ads, analytics or tracking.</p>
+
+    <h2>Google data the app accesses</h2>
+    <p>If you add a Google account, and with your permission, the app reads:</p>
+    <ul>
+      <li>Your email address.</li>
+      <li>The list of calendars you can read, with their names and colors.</li>
+      <li>Events on the calendars you turn on, including titles, times, descriptions, locations, video links, and the names, email addresses and replies of guests.</li>
+      <li>Out of office events on your main calendar, if you connect GitHub.</li>
+      <li>Names in your organization's directory, looked up by email address.</li>
+    </ul>
+    <p>The access is read-only. The app can't change your calendars or anything else in your Google account.</p>
+
+    <h2>How the app uses it</h2>
+    <ul>
+      <li>To notice changes to your events and show you notifications about them.</li>
+      <li>To show your accounts and calendars in the app.</li>
+      <li>To show people's names instead of their email addresses.</li>
+      <li>To set your GitHub status to busy when you're out of office, if you connect GitHub.</li>
+    </ul>
+    <p>It isn't used for anything else. It is never sold, used for advertising or credit decisions, or used to develop, improve or train AI or machine learning models.</p>
+    <p>Calendar Notifier's use and transfer of information received from Google APIs adheres to the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including the Limited Use requirements.</p>
+
+    <h2>What leaves your Mac</h2>
+    <ul>
+      <li><strong>Google:</strong> the app talks directly to Google to sign you in, read your calendars and look up names.</li>
+      <li><strong>GitHub, only if you connect it:</strong> the app reads your GitHub username and status, and sets or clears your busy status. GitHub's permission also covers the rest of your profile, but the app doesn't read or change it. When the app sets busy because you're out of office, which it does by itself unless you turn that off, it sends GitHub the time your out of office ends, as the time the status should clear. Other people may see your status on GitHub. No other calendar data is sent.</li>
+      <li><strong>Notion Calendar, only when you click a notification:</strong> the app opens Notion Calendar on your Mac and gives it the event's ID and start time.</li>
+      <li><strong>Updates:</strong> the app asks GitHub whether there is a new version and downloads it from there. None of your calendar or account data is included.</li>
+    </ul>
+    <p>Google, GitHub and Notion handle what they receive under their own privacy policies. Your Google data isn't shared with anyone else.</p>
+
+    <h2>How it is stored and protected</h2>
+    <p>Your accounts, calendars, saved events and sign-in tokens are stored on your Mac, in <code>~/Library/Application Support/Calendar Notifier</code>. The folders inside it can only be opened by your Mac user account. The app doesn't encrypt these files itself, so turn on FileVault if you want them encrypted. Settings are stored in the app's macOS preferences, along with your GitHub username, the email addresses of accounts you collapse in the menu, and the out of office end times sent to GitHub. Everything sent to Google and GitHub is encrypted with HTTPS.</p>
+
+    <h2>How long it is kept and how to delete it</h2>
+    <ul>
+      <li>One-time events are deleted from your Mac after they end, the next time the app checks that calendar. Repeating events and records of canceled events can be kept for as long as the calendar is turned on.</li>
+      <li>Turning off a calendar deletes its saved events.</li>
+      <li>Removing an account in the app deletes its calendars, events and sign-in token from your Mac. Disconnecting GitHub deletes its sign-in token.</li>
+      <li>To delete everything, turn off "Open at Login" in the app's settings and quit the app. Then delete the app and <code>~/Library/Application Support/Calendar Notifier</code>, and run <code>defaults delete local.calendar-notifier.app</code> in Terminal to delete its settings.</li>
+      <li>Notifications already shown stay in Notification Center until you clear them.</li>
+      <li>To take back the app's access, remove it from <a href="https://myaccount.google.com/connections">your Google Account</a> and from <a href="https://github.com/settings/applications">your GitHub settings</a>.</li>
+    </ul>
+    <p>The developer has no copy of your data, so there is nothing else to delete.</p>
+
+    <h2>Changes to this policy</h2>
+    <p>If the app starts using Google data differently, this page and its date will be updated and the app will tell you before the change applies to you.</p>
+
+    <h2>Contact</h2>
+    <p>For questions, or help deleting your data, <a href="https://github.com/SebastienStDenis/calendar-notifier/issues">open an issue on GitHub</a>. Issues are public, so don't include private information.</p>
+  </main>
+  <footer>
+    <a href="./">Home</a> · <a href="terms">Terms of Service</a>
+  </footer>
+</body>
+</html>

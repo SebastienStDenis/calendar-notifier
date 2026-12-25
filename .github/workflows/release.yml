@@ -3,7 +3,7 @@ name: Release
 on:
   push:
     branches: [main]
-    paths-ignore: ["**.md", "Tests/**"]
+    paths-ignore: ["**.md", "Tests/**", "docs/**"]
 
 permissions:
   contents: write
