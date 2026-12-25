@@ -11,7 +11,7 @@ struct CalendarNotifierApp: App {
         } label: {
             MenuBarIcon(
                 needsAction: !delegate.notifications.isAllowed || delegate.accounts.needSignIn
-                    || delegate.gitHub.needsToken,
+                    || delegate.gitHub.needsSignIn,
                 isBusy: delegate.gitHub.isBusy)
         }
         .menuBarExtraStyle(.window)

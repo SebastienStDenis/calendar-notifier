@@ -25,7 +25,7 @@ public enum GitHubError: Error, LocalizedError {
 
     public var errorDescription: String? {
         switch self {
-        case .tokenRejected: return "GitHub did not accept the sign-in. Connect to GitHub again."
+        case .tokenRejected: return "GitHub did not accept the sign-in. Sign in to GitHub again."
         case .failed(let reason): return "GitHub had a problem: \(reason)"
         }
     }
