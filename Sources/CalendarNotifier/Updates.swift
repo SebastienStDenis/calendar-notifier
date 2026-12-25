@@ -46,11 +46,12 @@ final class Updates {
     }
 
     /// Waits for this copy to quit, so that two copies never check the calendars at once.
+    /// Without -n, macOS sometimes tries to show the copy that just quit instead of opening the new one.
     private func relaunch(_ app: URL) throws {
         let shell = Process()
         shell.executableURL = URL(filePath: "/bin/sh")
         shell.arguments = [
-            "-c", #"while kill -0 "$0" 2>/dev/null; do sleep 0.2; done; open "$1""#,
+            "-c", #"while kill -0 "$0" 2>/dev/null; do sleep 0.2; done; open -n "$1""#,
             String(ProcessInfo.processInfo.processIdentifier), app.path,
         ]
         try shell.run()
