@@ -22,7 +22,7 @@ To update, run `git pull` and then `scripts/install.sh`.
 
 ## Using your own Google Cloud project
 
-The app is hard-coded to use one company's Google Cloud project. If your Google account isn't at that company, you need to create your own project:
+The app is hard-coded to use an existing Google Cloud project. If you don't have access to the project, you need to create your own and update the code:
 
 1. [Create a Google Cloud project](https://console.cloud.google.com/projectcreate).
 2. Enable the [Calendar API](https://console.cloud.google.com/apis/library/calendar-json.googleapis.com) and the [People API](https://console.cloud.google.com/apis/library/people.googleapis.com) in it.
