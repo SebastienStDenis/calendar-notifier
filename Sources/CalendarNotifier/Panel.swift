@@ -436,7 +436,9 @@ struct Panel: View {
         dismiss()
         Task {
             do {
+                let isFirstAccount = accounts.states.isEmpty
                 try await accounts.signIn()
+                if isFirstAccount { settings.openAtLoginByDefault() }
                 showAlert("Signed in to Google", "Click the calendar icon in the menu bar to choose your calendars.")
                 await accounts.checkAll()
             } catch SignInError.cancelled {
