@@ -256,6 +256,11 @@ struct Panel: View {
             signIn: connectGitHub, remove: disconnectGitHub
         ) {
             CheckRow(name: "Sync Busy Status From Calendar", isOn: gitHub.isSyncOn, toggle: toggleGitHubSync)
+            Text("If your status is visible only to an organization, clear it on GitHub so the app can update it.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 7)
+                .padding(.vertical, 2)
             statusLine(gitHub.problem ?? lastChecked(gitHub.lastChecked))
         }
         .task { if gitHub.accountName == nil { await gitHub.loadAccountName() } }
