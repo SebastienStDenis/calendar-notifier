@@ -28,7 +28,7 @@ final class Accounts {
     private var unsavedAccounts: Set<String> = []
     private var directoryNames: [String: String] = [:]
 
-    private static let clientID = "475660065778-tria5mmugngucr2o6hh6p1jf7cfb68kc.apps.googleusercontent.com"
+    private static let clientID = "619721287103-et4sv6rvbtnqgbbg4ec0rhg861jlsha8.apps.googleusercontent.com"
 
     static let transport: Transport = { request in
         let (data, response) = try await URLSession.shared.data(for: request)
