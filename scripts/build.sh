@@ -18,7 +18,7 @@ cp Info.plist "$app/Contents/"
 version="1.$(git rev-list --count "$(git merge-base HEAD origin/main)")"
 plutil -replace CFBundleShortVersionString -string "$version" "$app/Contents/Info.plist"
 cp "$(swift build -c release "$@" --show-bin-path)/CalendarNotifier" "$app/Contents/MacOS/"
-cp assets/calendar.svg assets/github.svg assets/update.svg "$app/Contents/Resources/"
+cp assets/calendar.svg assets/github.svg assets/google.svg assets/update.svg "$app/Contents/Resources/"
 swift scripts/make-icon.swift assets/calendar.svg build/AppIcon.iconset
 iconutil -c icns build/AppIcon.iconset -o "$app/Contents/Resources/AppIcon.icns"
 codesign --force --sign - "$app" 2>"$log"

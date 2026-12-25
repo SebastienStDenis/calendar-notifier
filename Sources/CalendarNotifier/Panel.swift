@@ -195,11 +195,12 @@ struct Panel: View {
     }
 
     private static let gitHubIcon = icon("github", size: 16)
+    private static let googleIcon = icon("google", size: 16, isTemplate: false)
     private static let updateIcon = icon("update", size: 14)
 
-    private static func icon(_ name: String, size: CGFloat) -> NSImage {
+    private static func icon(_ name: String, size: CGFloat, isTemplate: Bool = true) -> NSImage {
         let icon = Bundle.main.image(forResource: name) ?? NSImage()
-        icon.isTemplate = true
+        icon.isTemplate = isTemplate
         icon.size = NSSize(width: size, height: size)
         return icon
     }
@@ -265,7 +266,8 @@ struct Panel: View {
 
     private func googleAccount(_ account: AccountState) -> some View {
         accountEntry(
-            account.email, name: account.email, needsSignIn: accounts.needsSignIn(account.email),
+            account.email, name: account.email, icon: Self.googleIcon, iconLabel: "Google",
+            needsSignIn: accounts.needsSignIn(account.email),
             signIn: addAccount, remove: { remove(account.email) }
         ) {
             ForEach(account.calendars, id: \.id) { calendar in
@@ -282,7 +284,8 @@ struct Panel: View {
 
     private var gitHubAccount: some View {
         accountEntry(
-            Self.gitHubID, name: gitHub.accountName ?? "GitHub", icon: Self.gitHubIcon, needsSignIn: gitHub.needsSignIn,
+            Self.gitHubID, name: gitHub.accountName ?? "GitHub", icon: Self.gitHubIcon, iconLabel: "GitHub",
+            needsSignIn: gitHub.needsSignIn,
             signIn: connectGitHub, remove: disconnectGitHub
         ) {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
@@ -312,7 +315,7 @@ struct Panel: View {
     }
 
     private func accountEntry(
-        _ id: String, name: String, icon: NSImage? = nil, needsSignIn: Bool,
+        _ id: String, name: String, icon: NSImage, iconLabel: String, needsSignIn: Bool,
         signIn: @escaping () -> Void, remove: @escaping () -> Void, @ViewBuilder content: () -> some View
     ) -> some View {
         let isManaging = isManagingAccounts.wrappedValue
@@ -327,7 +330,7 @@ struct Panel: View {
                         .opacity(isManaging ? 0 : 1)
                         .frame(width: 18)
                     HStack(spacing: 4) {
-                        if let icon { Image(nsImage: icon).resizable().frame(width: 14, height: 14).accessibilityLabel("GitHub") }
+                        Image(nsImage: icon).resizable().frame(width: 14, height: 14).accessibilityLabel(iconLabel)
                         // Lowercase text looks lower than the icons beside it.
                         Text(name).fontWeight(.medium).lineLimit(1).truncationMode(.middle).offset(y: -1)
                     }
