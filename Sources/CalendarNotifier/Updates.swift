@@ -2,7 +2,7 @@ import AppKit
 import NotifierCore
 
 struct UpdateError: Error, LocalizedError {
-    var errorDescription: String? { "The update could not be downloaded or is damaged. Try again later." }
+    var errorDescription: String? { "The download did not work. You still have your current version, so you can try again." }
 }
 
 @MainActor
