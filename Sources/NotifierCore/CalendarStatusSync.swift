@@ -68,10 +68,10 @@ public struct CalendarStatusSync: Codable, Equatable, Sendable {
 
     public mutating func willTurnBackOn() { turnedOffAt = nil }
 
-    /// You are out of office, but turned busy off.
+    /// You are out of office, but turned busy or the sync off.
     public func needsYouToSetBusy(_ events: [OutOfOffice], now: Date) -> Bool {
         Self.busyEnd(events, now: now) != nil
-            && Self.busyEnd(events, now: now, turnedOffAt: turnedOffAt) == nil
+            && (!isOn || Self.busyEnd(events, now: now, turnedOffAt: turnedOffAt) == nil)
     }
 
     private func isOurs(_ status: GitHubStatus) -> Bool {

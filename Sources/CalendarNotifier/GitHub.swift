@@ -7,6 +7,8 @@ final class GitHub {
     private(set) var status: GitHubStatus?
     /// The code to enter on GitHub while connecting.
     private(set) var signInCode: String?
+    private(set) var problem: String?
+    private(set) var lastChecked: Date?
 
     private(set) var accountName = UserDefaults.standard.string(forKey: "gitHubAccountName") {
         didSet { UserDefaults.standard.set(accountName, forKey: "gitHubAccountName") }
@@ -35,35 +37,27 @@ final class GitHub {
         updateLookups()
     }
 
-    var isConnected: Bool { client != nil && !isTokenRejected }
+    var hasAccount: Bool { client != nil }
 
-    var needsToken: Bool { isOn && !isConnected }
+    var needsSignIn: Bool { hasAccount && isTokenRejected }
 
     var isRequestingCode: Bool { signInTask != nil && signInCode == nil }
 
-    var isBusy: Bool { isOn && status?.isBusy == true }
+    var isBusy: Bool { hasAccount && status?.isBusy == true }
 
-    var isNotBusy: Bool { isOn && isConnected && !isBusy }
+    var isNotBusy: Bool { hasAccount && !isTokenRejected && !isBusy }
 
     /// You are out of office, but the app won't set busy by itself.
     var offersBusy: Bool { isNotBusy && needsYouToSetBusy }
 
-    var isOn: Bool { calendarSync.isOn }
+    var isSyncOn: Bool { calendarSync.isOn }
 
     /// Waits for the calendars, which tell when it should end.
     var canSetBusy: Bool { accounts.haveOutOfOffice }
 
-    func toggle() async {
+    func toggleSync() async {
         calendarSync.isOn.toggle()
-        status = nil
-        needsYouToSetBusy = false
-        updateLookups()
-        if !isOn {
-            cancelConnecting()
-        } else if isConnected {
-            await sync()
-            if isConnected { await checkCalendarsAndSync() }
-        }
+        await sync()
     }
 
     func connect() async throws {
@@ -87,8 +81,13 @@ final class GitHub {
             guard let token = try await task.value, !task.isCancelled else { return }
             try Storage.saveGitHubToken(token)
             accountName = nil
+            if !hasAccount { calendarSync.isOn = true }
             client = GitHubClient(token: token, transport: Accounts.transport)
             isTokenRejected = false
+            status = nil
+            needsYouToSetBusy = false
+            problem = nil
+            lastChecked = nil
         } catch where task.isCancelled { return }
         updateLookups()
         await loadAccountName()
@@ -96,17 +95,16 @@ final class GitHub {
     }
 
     func loadAccountName() async {
-        let name = try? await client?.accountName()
-        guard client != nil else { return }
+        guard let name = try? await client?.accountName(), client != nil else { return }
         accountName = name
     }
 
-    /// Also turns syncing off, so that the app does not ask you to connect again.
-    func disconnect() async {
+    func disconnect() {
         Storage.removeGitHubToken()
         UserDefaults.standard.removeObject(forKey: "gitHubAccountName")
         client = nil
-        if isOn { await toggle() }
+        updateLookups()
+        cancelConnecting()
     }
 
     func cancelConnecting() {
@@ -135,6 +133,8 @@ final class GitHub {
                 status = current
                 return
             }
+            // Without the account the events are gone too, and busy would have no end.
+            guard hasAccount else { return }
             calendarSync.willTurnBackOn()
             guard let end = CalendarStatusSync.busyEnd(accounts.allOutOfOffice, now: .now) else {
                 try await client.setBusy(until: nil)
@@ -180,22 +180,27 @@ final class GitHub {
         status = nil
     }
 
-    private func updateLookups() { accounts.readsOutOfOffice = isOn && client != nil }
+    private func updateLookups() { accounts.readsOutOfOffice = hasAccount }
 
     /// One at a time, so that a check never undoes what you just clicked.
     private func run(_ work: @escaping @MainActor (GitHubClient) async throws -> Void) async throws {
         let previous = lastWork
         let task = Task {
             _ = await previous?.result
-            guard isOn, let client else { return }
+            guard let client else { return }
             defer { needsYouToSetBusy = calendarSync.needsYouToSetBusy(accounts.allOutOfOffice, now: .now) }
             do {
                 try await work(client)
                 isTokenRejected = false
+                problem = nil
+                lastChecked = .now
             } catch {
                 if case GitHubError.tokenRejected = error {
                     isTokenRejected = true
+                    problem = nil
                     status = nil
+                } else {
+                    problem = error.localizedDescription
                 }
                 throw error
             }

@@ -9,8 +9,8 @@ struct Panel: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private let isManagingAccounts = State(initialValue: false)
-    /// Follows `topRows` with an animation. Animating in place would not resize the window smoothly.
-    private let shownRows = State<TopRows?>(initialValue: nil)
+    /// Follows `optionalRows` with an animation. Animating in place would not resize the window smoothly.
+    private let shownRows = State<OptionalRows?>(initialValue: nil)
 
     var body: some View {
         VStack(spacing: 0) {
@@ -27,10 +27,10 @@ struct Panel: View {
             settings.refreshOpensAtLogin()
             await notifications.refreshPermission()
         }
-        .onAppear { shownRows.wrappedValue = topRows }
-        .onChange(of: topRows) {
+        .onAppear { shownRows.wrappedValue = optionalRows }
+        .onChange(of: optionalRows) {
             // The code takes a moment to arrive. Showing something in between would make the panel jump.
-            if !topRows.isRequestingCode { animate { shownRows.wrappedValue = topRows } }
+            if !optionalRows.isRequestingCode { animate { shownRows.wrappedValue = optionalRows } }
         }
         .onDisappear { isManagingAccounts.wrappedValue = false }
     }
@@ -62,9 +62,10 @@ struct Panel: View {
                 Button("Manage Accounts") { animate { isManagingAccounts.wrappedValue = true } }
                 Divider()
             }
-            Toggle("Sync GitHub Busy Status to Calendar", isOn: Binding(get: { gitHub.isOn }, set: { _ in toggleGitHub() }))
-            if gitHub.isNotBusy { Button("Set GitHub Busy", action: setBusy).disabled(!gitHub.canSetBusy) }
-            Divider()
+            if gitHub.isNotBusy {
+                Button("Set GitHub Busy", action: setBusy).disabled(!gitHub.canSetBusy)
+                Divider()
+            }
             Button("Send Test Notification", action: sendTest).disabled(!notifications.isAllowed)
             Toggle("Open at Login", isOn: Binding(get: { settings.opensAtLogin }, set: setOpensAtLogin))
             Divider()
@@ -80,14 +81,9 @@ struct Panel: View {
     }
 
     private var sections: some View {
-        let rows = shownRows.wrappedValue ?? topRows
+        let rows = shownRows.wrappedValue ?? optionalRows
         return VStack(alignment: .leading, spacing: 14) {
             if rows.needsPermission { redPill("Enable System Notifications", action: openNotificationSettings) }
-            if let code = rows.signInCode {
-                signInCard(code)
-            } else if rows.needsToken {
-                redPill("Connect to GitHub", action: connectGitHub)
-            }
             if rows.isBusy {
                 busyPill
             } else if rows.offersBusy {
@@ -98,24 +94,14 @@ struct Panel: View {
                     .disabled(!notifications.isAllowed)
                     .allowsHitTesting(notifications.isAllowed)
             }
-            section("Accounts") {
-                VStack(spacing: 0) {
-                    gitHubAccount
-                        // Leaves room for the outline, which would be clipped.
-                        .padding(EdgeInsets(top: 1, leading: 1, bottom: 7, trailing: 1))
-                        .unfolded(isManagingAccounts.wrappedValue && gitHub.isConnected)
-                        .padding(.horizontal, -1)
-                        .offset(y: -1)
-                    accountList
-                }
-            }
+            section("Accounts") { accountCards(rows) }
         }
     }
 
-    private var topRows: TopRows {
-        TopRows(
+    private var optionalRows: OptionalRows {
+        OptionalRows(
             needsPermission: !notifications.isAllowed, isRequestingCode: gitHub.isRequestingCode, signInCode: gitHub.signInCode,
-            needsToken: gitHub.needsToken && !gitHub.isRequestingCode, isBusy: gitHub.isBusy, offersBusy: gitHub.offersBusy)
+            hasGitHub: gitHub.hasAccount, isBusy: gitHub.isBusy, offersBusy: gitHub.offersBusy)
     }
 
     private func section(_ title: String, @ViewBuilder content: () -> some View) -> some View {
@@ -216,64 +202,76 @@ struct Panel: View {
                 .buttonStyle(HoverButtonStyle(shape: AnyShape(.capsule)))
             }
         }
-        .padding(12)
-        .glassEffect(in: .rect(cornerRadius: 16))
+        .padding(6)
     }
 
-    private var hasAccounts: Bool { !accounts.states.isEmpty || gitHub.isConnected }
+    private var hasAccounts: Bool { !accounts.states.isEmpty || gitHub.hasAccount }
+
+    private func accountCards(_ rows: OptionalRows) -> some View {
+        let isManaging = isManagingAccounts.wrappedValue
+        let hasGoogle = !accounts.states.isEmpty
+        let offersGitHub = !rows.hasGitHub && rows.signInCode == nil && (isManaging || !hasGoogle)
+        return VStack(spacing: 0) {
+            card {
+                VStack(alignment: .leading, spacing: 6) {
+                    ForEach(accounts.states, id: \.email) { googleAccount($0) }
+                }
+                addRow("Add Google Account", action: addAccount)
+                    .padding(.top, hasGoogle ? 6 : 0)
+                    .unfolded(isManaging || !hasGoogle)
+            }
+            card {
+                if rows.hasGitHub { gitHubAccount }
+                addRow("Add GitHub Account", action: connectGitHub)
+                    .unfolded(offersGitHub)
+                if let code = rows.signInCode, !(isManaging && rows.hasGitHub) { signInCard(code).padding(.top, rows.hasGitHub ? 6 : 0) }
+            }
+            // Leaves room for the outline, which would be clipped.
+            .padding(EdgeInsets(top: 8, leading: 1, bottom: 1, trailing: 1))
+            .unfolded(rows.hasGitHub || rows.signInCode != nil || offersGitHub)
+            .padding(.horizontal, -1)
+        }
+    }
+
+    private func card(@ViewBuilder content: () -> some View) -> some View {
+        VStack(alignment: .leading, spacing: 0, content: content)
+            .padding(6)
+            .glassEffect(in: .rect(cornerRadius: 16))
+    }
+
+    private func googleAccount(_ account: AccountState) -> some View {
+        accountEntry(
+            account.email, name: account.email, needsSignIn: accounts.needsSignIn(account.email),
+            signIn: addAccount, remove: { remove(account.email) }
+        ) {
+            ForEach(account.calendars, id: \.id) { calendar in
+                CheckRow(
+                    name: calendar.name == account.email ? "Main Calendar" : calendar.name, isOn: calendar.isOn,
+                    color: calendar.color.flatMap(Color.init(hex:)) ?? .accentColor
+                ) { toggle(calendar, in: account) }
+            }
+            statusLine(accounts.problems[account.email] ?? lastChecked(accounts.lastChecked[account.email]))
+        }
+    }
+
+    private static let gitHubID = "github"
 
     private var gitHubAccount: some View {
-        HStack(spacing: 8) {
-            redIcon("minus", "Disconnect GitHub", isShown: true, action: disconnectGitHub).frame(width: 18, height: 16)
-            HStack(spacing: 4) {
-                Image(nsImage: Self.gitHubIcon).resizable().frame(width: 14, height: 14).accessibilityLabel("GitHub")
-                Text(gitHub.accountName ?? "GitHub").fontWeight(.medium).lineLimit(1).truncationMode(.middle).offset(y: -1)
-            }
-            Spacer(minLength: 0)
+        accountEntry(
+            Self.gitHubID, name: gitHub.accountName ?? "GitHub", icon: Self.gitHubIcon, needsSignIn: gitHub.needsSignIn,
+            signIn: connectGitHub, remove: disconnectGitHub
+        ) {
+            CheckRow(name: "Sync Busy Status From Calendar", isOn: gitHub.isSyncOn, toggle: toggleGitHubSync)
+            statusLine(gitHub.problem ?? lastChecked(gitHub.lastChecked))
         }
-        .padding(12)
-        .glassEffect(in: .rect(cornerRadius: 16))
-        .task(id: isManagingAccounts.wrappedValue) {
-            if isManagingAccounts.wrappedValue, gitHub.isConnected, gitHub.accountName == nil { await gitHub.loadAccountName() }
-        }
+        .task { if gitHub.accountName == nil { await gitHub.loadAccountName() } }
     }
 
-    private var accountList: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            VStack(alignment: .leading, spacing: 6) {
-                ForEach(accounts.states, id: \.email) { account in
-                    VStack(alignment: .leading, spacing: 0) {
-                        accountHeader(account.email)
-                        VStack(alignment: .leading, spacing: 0) {
-                            ForEach(account.calendars, id: \.id) { calendar in
-                                CalendarRow(calendar: calendar, name: calendar.name == account.email ? "Main Calendar" : calendar.name) { toggle(calendar, in: account) }
-                            }
-                            Text(status(of: account.email))
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
-                                .help(status(of: account.email))
-                                .padding(.leading, 7)
-                                .padding(.top, 2)
-                                .padding(.bottom, 5)
-                        }
-                        .unfolded(!isManagingAccounts.wrappedValue && !settings.collapsedAccounts.contains(account.email))
-                    }
-                }
-            }
-            addAccountRow
-                .padding(.top, accounts.states.isEmpty ? 0 : 6)
-                .unfolded(isManagingAccounts.wrappedValue || accounts.states.isEmpty)
-        }
-        .padding(6)
-        .glassEffect(in: .rect(cornerRadius: 16))
-    }
-
-    private var addAccountRow: some View {
-        Button(action: addAccount) {
+    private func addRow(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
             HStack(spacing: 8) {
                 Image(systemName: "plus").foregroundStyle(.secondary).frame(width: 18)
-                Text("Add Google Account").fontWeight(.medium)
+                Text(title).fontWeight(.medium)
                 Spacer(minLength: 0)
             }
             .padding(6)
@@ -281,33 +279,42 @@ struct Panel: View {
         .buttonStyle(HoverButtonStyle())
     }
 
-    private func accountHeader(_ email: String) -> some View {
+    private func accountEntry(
+        _ id: String, name: String, icon: NSImage? = nil, needsSignIn: Bool,
+        signIn: @escaping () -> Void, remove: @escaping () -> Void, @ViewBuilder content: () -> some View
+    ) -> some View {
         let isManaging = isManagingAccounts.wrappedValue
-        let isCollapsed = settings.collapsedAccounts.contains(email)
-        let needsSignIn = accounts.needsSignIn(email)
-        return Button { animate { settings.toggleCollapsed(email) } } label: {
-            HStack(spacing: 8) {
-                Image(systemName: "chevron.right")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.secondary)
-                    .rotationEffect(.degrees(isCollapsed || isManaging ? 0 : 90))
-                    .opacity(isManaging ? 0 : 1)
-                    .frame(width: 18)
-                // Lowercase text looks lower than the icons beside it.
-                Text(email).fontWeight(.medium).lineLimit(1).truncationMode(.middle).offset(y: -1)
-                Spacer(minLength: 0)
+        let isCollapsed = settings.collapsedAccounts.contains(id)
+        return VStack(alignment: .leading, spacing: 0) {
+            Button { animate { settings.toggleCollapsed(id) } } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: "chevron.right")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                        .rotationEffect(.degrees(isCollapsed || isManaging ? 0 : 90))
+                        .opacity(isManaging ? 0 : 1)
+                        .frame(width: 18)
+                    HStack(spacing: 4) {
+                        if let icon { Image(nsImage: icon).resizable().frame(width: 14, height: 14).accessibilityLabel("GitHub") }
+                        // Lowercase text looks lower than the icons beside it.
+                        Text(name).fontWeight(.medium).lineLimit(1).truncationMode(.middle).offset(y: -1)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .padding(6)
+                .padding(.trailing, needsSignIn ? 26 : 0)
             }
-            .padding(6)
-            .padding(.trailing, needsSignIn ? 26 : 0)
-        }
-        .buttonStyle(HoverButtonStyle(highlight: .clear))
-        .disabled(isManaging)
-        .accessibilityValue(isCollapsed || isManaging ? "Collapsed" : "Expanded")
-        .overlay(alignment: .trailing) {
-            redIcon("arrow.clockwise", "Sign In Again", isShown: needsSignIn && !isManaging, action: addAccount)
-        }
-        .overlay(alignment: .leading) {
-            redIcon("minus", "Remove \(email)", isShown: isManaging) { remove(email) }
+            .buttonStyle(HoverButtonStyle(highlight: .clear))
+            .disabled(isManaging)
+            .accessibilityValue(isCollapsed || isManaging ? "Collapsed" : "Expanded")
+            .overlay(alignment: .trailing) {
+                redIcon("arrow.clockwise", "Sign In Again", isShown: needsSignIn && !isManaging, action: signIn)
+            }
+            .overlay(alignment: .leading) {
+                redIcon("minus", "Remove \(name)", isShown: isManaging, action: remove)
+            }
+            VStack(alignment: .leading, spacing: 0, content: content)
+                .unfolded(!isManaging && !isCollapsed)
         }
     }
 
@@ -332,9 +339,19 @@ struct Panel: View {
         .accessibilityLabel(label)
     }
 
-    private func status(of email: String) -> String {
-        if let problem = accounts.problems[email] { return problem }
-        guard let date = accounts.lastChecked[email] else { return "Not checked yet" }
+    private func statusLine(_ text: String) -> some View {
+        Text(text)
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .lineLimit(1)
+            .help(text)
+            .padding(.leading, 7)
+            .padding(.top, 2)
+            .padding(.bottom, 5)
+    }
+
+    private func lastChecked(_ date: Date?) -> String {
+        guard let date else { return "Not checked yet" }
         let isToday = Calendar.current.isDateInToday(date)
         return "Last checked \(date.formatted(date: isToday ? .omitted : .abbreviated, time: .shortened))"
     }
@@ -373,7 +390,9 @@ struct Panel: View {
 
     private func disconnectGitHub() {
         animate {
-            Task.immediate { await gitHub.disconnect() }
+            gitHub.disconnect()
+            shownRows.wrappedValue = optionalRows
+            if settings.collapsedAccounts.contains(Self.gitHubID) { settings.toggleCollapsed(Self.gitHubID) }
             if !hasAccounts { isManagingAccounts.wrappedValue = false }
         }
     }
@@ -392,11 +411,8 @@ struct Panel: View {
         }
     }
 
-    private func toggleGitHub() {
-        attempt("Could not connect to GitHub") {
-            await gitHub.toggle()
-            if gitHub.needsToken { try await gitHub.connect() }
-        }
+    private func toggleGitHubSync() {
+        Task.immediate { await gitHub.toggleSync() }
     }
 
     private func setBusy() {
@@ -447,26 +463,27 @@ struct Panel: View {
     }
 }
 
-private struct TopRows: Equatable {
+private struct OptionalRows: Equatable {
     let needsPermission: Bool
     let isRequestingCode: Bool
     let signInCode: String?
-    let needsToken: Bool
+    let hasGitHub: Bool
     let isBusy: Bool
     let offersBusy: Bool
 }
 
-private struct CalendarRow: View {
-    let calendar: SavedCalendar
+private struct CheckRow: View {
     let name: String
+    let isOn: Bool
+    var color = Color.accentColor
     let toggle: () -> Void
 
     var body: some View {
         Button(action: toggle) {
             HStack(spacing: 8) {
-                Image(systemName: calendar.isOn ? "checkmark.circle.fill" : "circle")
+                Image(systemName: isOn ? "checkmark.circle.fill" : "circle")
                     .font(.title3)
-                    .foregroundStyle(calendar.color.flatMap(Color.init(hex:)) ?? .accentColor)
+                    .foregroundStyle(color)
                     .frame(width: 18)
                 Text(name).lineLimit(1)
                 Spacer(minLength: 0)
@@ -475,7 +492,7 @@ private struct CalendarRow: View {
             .padding(.vertical, 5)
         }
         .buttonStyle(HoverButtonStyle(highlight: .clear))
-        .accessibilityAddTraits(calendar.isOn ? .isSelected : [])
+        .accessibilityAddTraits(isOn ? .isSelected : [])
     }
 }
 
