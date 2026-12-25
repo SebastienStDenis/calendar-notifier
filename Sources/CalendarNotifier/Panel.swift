@@ -6,6 +6,7 @@ struct Panel: View {
     let gitHub: GitHub
     let notifications: Notifications
     let settings: Settings
+    let updates: Updates
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private let isManagingAccounts = State(initialValue: false)
@@ -38,9 +39,27 @@ struct Panel: View {
     private var header: some View {
         HStack {
             Text("Calendar Notifier").font(.headline)
+            if updates.isUnseen { updatePill.padding(.vertical, -6) }
             Spacer()
             if isManagingAccounts.wrappedValue { doneButton } else { settingsMenu }
         }
+    }
+
+    private var updatePill: some View {
+        HStack(spacing: 0) {
+            Button(action: installUpdate) {
+                Text(updates.isInstalling ? "Updating…" : "Update")
+                    .font(.subheadline.weight(.medium))
+                    .padding(.horizontal, 10)
+                    .frame(height: 28)
+            }
+            .buttonStyle(HoverButtonStyle(shape: AnyShape(.capsule)))
+            .disabled(updates.isInstalling)
+            if !updates.isInstalling {
+                closeButton("Skip This Update") { animate { updates.skip() } }.padding(.trailing, 2)
+            }
+        }
+        .glassEffect(in: .capsule)
     }
 
     private var doneButton: some View {
@@ -58,6 +77,11 @@ struct Panel: View {
 
     private var settingsMenu: some View {
         Menu {
+            if let release = updates.available {
+                Button(updates.isInstalling ? "Updating…" : "Update to \(release.version)", action: installUpdate)
+                    .disabled(updates.isInstalling)
+                Divider()
+            }
             if hasAccounts {
                 Button("Manage Accounts") { animate { isManagingAccounts.wrappedValue = true } }
                 Divider()
@@ -76,8 +100,13 @@ struct Panel: View {
         .menuIndicator(.hidden)
         .buttonStyle(HoverButtonStyle(shape: AnyShape(.circle)))
         .fixedSize()
+        .overlay(alignment: .topTrailing) {
+            if updates.isUnseen {
+                Circle().fill(.red).frame(width: 7, height: 7).padding(4).allowsHitTesting(false).accessibilityHidden(true)
+            }
+        }
         .padding(-6)
-        .accessibilityLabel("Settings")
+        .accessibilityLabel(updates.isUnseen ? "Settings, update available" : "Settings")
     }
 
     private var sections: some View {
@@ -449,6 +478,10 @@ struct Panel: View {
                 showAlert("No event to test with", "The test needs an upcoming event that has a set time and does not repeat.")
             }
         }
+    }
+
+    private func installUpdate() {
+        attempt("Could not update") { try await updates.install() }
     }
 
     private func openNotificationSettings() {
