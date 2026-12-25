@@ -103,13 +103,8 @@ struct Panel: View {
         .menuIndicator(.hidden)
         .buttonStyle(HoverButtonStyle(shape: AnyShape(.circle)))
         .fixedSize()
-        .overlay(alignment: .topTrailing) {
-            if updates.isUnseen {
-                Circle().fill(.red).frame(width: 7, height: 7).padding(4).allowsHitTesting(false).accessibilityHidden(true)
-            }
-        }
         .padding(-6)
-        .accessibilityLabel(updates.isUnseen ? "Settings, update available" : "Settings")
+        .accessibilityLabel("Settings")
     }
 
     private var sections: some View {
