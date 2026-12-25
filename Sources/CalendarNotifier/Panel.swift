@@ -94,7 +94,7 @@ struct Panel: View {
                 Divider()
             }
             Button("Send Test Notification", action: sendTest).disabled(!notifications.isAllowed)
-            Toggle("Open at Login", isOn: Binding(get: { settings.opensAtLogin }, set: setOpensAtLogin))
+            Toggle("Open at Login", isOn: Binding(get: { settings.opensAtLogin }, set: { setOpensAtLogin($0) }))
             Divider()
             Button("Quit Calendar Notifier") { NSApplication.shared.terminate(nil) }
         } label: {
