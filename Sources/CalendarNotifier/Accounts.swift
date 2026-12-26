@@ -211,9 +211,12 @@ final class Accounts {
             subtitle = subtitle.replacingOccurrences(of: person, with: name)
         }
         let event = occurrence ?? change.event
+        let googleURL = change.kind == .cancelled
+            ? event.googleCalendarDayURL(account: email)
+            : event.googleCalendarURL(account: email, calendarID: calendar.id)
         await notifications.show(
             title: text.title, subtitle: subtitle, body: text.body,
-            notionLink: NotionCalendarLink(event: event), googleURL: event.googleCalendarURL(account: email))
+            notionLink: NotionCalendarLink(event: event), googleURL: googleURL)
     }
 
     private func directoryName(for person: String, account: String) async -> String? {

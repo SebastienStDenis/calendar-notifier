@@ -448,11 +448,26 @@ private func split(
 
 @Test func buildsGoogleCalendarURL() throws {
     let link = #","htmlLink":"https://www.google.com/calendar/event?eid=abc""#
-    #expect(try meeting(extra: link).googleCalendarURL(account: "me@co.com")?.absoluteString
+    #expect(try meeting(extra: link).googleCalendarURL(account: "me@co.com", calendarID: "me@co.com")?.absoluteString
         == "https://www.google.com/calendar/event?eid=abc&authuser=me%40co.com")
     let allDay = try event(#"{"id":"a","start":{"date":"2026-12-24"},"end":{"date":"2026-12-25"}}"#)
-    #expect(allDay.googleCalendarURL(account: "me@co.com")?.absoluteString
+    #expect(allDay.googleCalendarDayURL(account: "me@co.com")?.absoluteString
         == "https://calendar.google.com/calendar/r/day/2026/12/24?authuser=me%40co.com")
+}
+
+@Test func buildsGoogleCalendarURLForEventsSavedWithoutALink() throws {
+    func eventAndCalendar(_ calendarID: String) throws -> String? {
+        let url = try #require(try meeting().googleCalendarURL(account: "me@co.com", calendarID: calendarID))
+        #expect(url.absoluteString.hasPrefix("https://www.google.com/calendar/event?eid="))
+        #expect(url.absoluteString.hasSuffix("&authuser=me%40co.com"))
+        var eid = try #require(URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first?.value)
+        #expect(!eid.contains("="))
+        eid += String(repeating: "=", count: (4 - eid.count % 4) % 4)
+        return Data(base64Encoded: eid).map { String(decoding: $0, as: UTF8.self) }
+    }
+    #expect(try eventAndCalendar("me@co.com") == "a me@co.com")
+    #expect(try eventAndCalendar("me@gmail.com") == "a me@m")
+    #expect(try eventAndCalendar("team@group.calendar.google.com") == "a team@g")
 }
 
 @Test func repliesFromGuestsInvitedSinceTheLastCheckAreReported() throws {
