@@ -50,13 +50,54 @@ struct Panel: View {
     private var header: some View {
         HStack {
             Text("Calendar Notifier").font(.headline)
-            if updates.isUnseen || updates.isInstalling { updatePill.padding(.vertical, -6) }
+            headerPill
             Spacer()
             if isManagingAccounts.wrappedValue { doneButton } else { settingsMenu }
         }
     }
 
-    private var updatePill: some View {
+    private var headerPillContent: HeaderPillContent? {
+        if updates.isInstalling { return .update }
+        if let status = updates.checkStatus { return .check(status) }
+        return updates.isUnseen ? .update : nil
+    }
+
+    /// One pill for the check and the update, so that it grows from one into the other.
+    private var headerPill: some View {
+        ZStack(alignment: .leading) {
+            if let content = headerPillContent {
+                ZStack {
+                    switch content {
+                    case .check(let status): checkProgress(status)
+                    case .update: updateButton
+                    }
+                }
+                .clipShape(.capsule)
+                .glassEffect(in: .capsule)
+                .padding(.vertical, -6)
+            }
+        }
+        .animation(reduceMotion ? nil : .smooth(duration: 0.3), value: headerPillContent)
+    }
+
+    private func checkProgress(_ status: Updates.CheckStatus) -> some View {
+        let isDone = status == .upToDate
+        return ZStack {
+            ProgressView()
+                .controlSize(.small)
+                .opacity(isDone ? 0 : 1)
+            Checkmark()
+                .trim(from: 0, to: isDone ? 1 : 0)
+                .stroke(.secondary, style: StrokeStyle(lineWidth: 1.75, lineCap: .round, lineJoin: .round))
+                .frame(width: 12, height: 8.25)
+                .opacity(isDone ? 1 : 0)
+        }
+        .frame(width: 40, height: 28)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(isDone ? "Up to Date" : "Checking for Update")
+    }
+
+    private var updateButton: some View {
         Button(action: installUpdate) {
             HStack(spacing: 5) {
                 Image(nsImage: Self.updateIcon)
@@ -82,7 +123,6 @@ struct Panel: View {
                     .padding(.trailing, 2)
             }
         }
-        .glassEffect(in: .capsule)
     }
 
     private var doneButton: some View {
@@ -104,8 +144,8 @@ struct Panel: View {
                 Button(updates.isInstalling ? "Updating…" : "Update to \(release.version)", action: installUpdate)
                     .disabled(updates.isInstalling)
             } else {
-                Button(updates.isChecking ? "Checking for Update…" : "Check for Update", action: checkForUpdate)
-                    .disabled(updates.isChecking)
+                Button(updates.checkStatus == .checking ? "Checking for Update…" : "Check for Update", action: checkForUpdate)
+                    .disabled(updates.checkStatus != nil)
             }
             Divider()
             if hasAccounts {
@@ -593,7 +633,7 @@ struct Panel: View {
         }
     }
 
-    /// An update that is found shows up in the header.
+    /// The header shows the progress, and the update if there is one.
     private func checkForUpdate() {
         Task.immediate {
             do { try await updates.checkNow() } catch {
@@ -622,6 +662,11 @@ struct Panel: View {
             showAlert("Could not change this setting", error.localizedDescription)
         }
     }
+}
+
+private enum HeaderPillContent: Equatable {
+    case check(Updates.CheckStatus)
+    case update
 }
 
 private struct OptionalRows: Equatable {
