@@ -65,8 +65,9 @@ struct EventCard: View {
         .accessibilityHint("Opens in \(calendarApp.label)")
         .overlay(alignment: .trailing) {
             if let joinURL {
+                // The card's highlight shows through the gray button, so the button's own has to be stronger to be seen.
                 Button { join(joinURL) } label: { joinLabel }
-                    .buttonStyle(HoverButtonStyle(shape: AnyShape(.capsule)))
+                    .buttonStyle(HoverButtonStyle(shape: AnyShape(.capsule), hoverOpacity: event.isJoinable(at: now) ? 0.09 : 0.18))
                     .help("Join Video Call")
                     .accessibilityLabel("Join \(event.title)")
                     .padding(.trailing, Self.padding)
