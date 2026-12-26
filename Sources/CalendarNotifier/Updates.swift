@@ -11,14 +11,13 @@ final class Updates {
     private(set) var isChecking = false
     private var skippedVersion = UserDefaults.standard.string(forKey: "skippedVersion")
 
-    static let installedVersion = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
     private static let repository = "SebastienStDenis/calendar-notifier"
 
     /// There is an update that you did not skip.
     var isUnseen: Bool { available != nil && available?.version != skippedVersion }
 
     func check() async throws {
-        guard let installed = Self.installedVersion,
+        guard let installed = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String,
               let latest = try await Release.latest(in: Self.repository, transport: Accounts.transport) else { throw UpdateError() }
         available = latest.isNewer(than: installed) ? latest : nil
     }

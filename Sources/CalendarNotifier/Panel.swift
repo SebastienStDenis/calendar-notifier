@@ -498,12 +498,7 @@ struct Panel: View {
     /// An update that is found shows up in the header.
     private func checkForUpdate() {
         Task.immediate {
-            do {
-                try await updates.checkNow()
-                if updates.available == nil {
-                    showAlert("You're up to date", "Calendar Notifier \(Updates.installedVersion ?? "") is the latest version.")
-                }
-            } catch {
+            do { try await updates.checkNow() } catch {
                 showAlert("Could not check for an update", "Check your internet connection or try again later.")
             }
         }
