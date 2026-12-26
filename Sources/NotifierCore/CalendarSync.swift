@@ -147,20 +147,33 @@ public struct CalendarSync: Sendable {
             .min { $0.start!.date < $1.start!.date }
     }
 
+    /// Events happening now or in the next week, with repeats listed one by one.
+    public func upcoming(in calendarID: String, accessToken: String, now: Date) async throws -> [GoogleEvent] {
+        try await occurrences(in: calendarID, days: 7, accessToken: accessToken, now: now)
+    }
+
     /// Out of office events happening now or in the next month, with repeats listed one by one.
     public func outOfOffice(in calendarID: String, accessToken: String, now: Date) async throws -> [OutOfOffice] {
-        var query = [
-            "eventTypes": "outOfOffice", "singleEvents": "true", "maxResults": "250",
-            "timeMin": ISO8601DateFormatter().string(from: now),
-            "timeMax": ISO8601DateFormatter().string(from: now.addingTimeInterval(31 * 86_400)),
-        ]
-        var events: [OutOfOffice] = []
-        while true {
-            let page: Page<GoogleEvent> = try await get(eventsURL(calendarID), query: query, accessToken: accessToken)
-            events += (page.items ?? []).compactMap { event in
+        try await occurrences(in: calendarID, days: 31, eventType: "outOfOffice", accessToken: accessToken, now: now)
+            .compactMap { event in
                 guard let start = event.start?.date, let end = event.end?.date else { return nil }
                 return OutOfOffice(start: start, end: end)
             }
+    }
+
+    private func occurrences(
+        in calendarID: String, days: Double, eventType: String? = nil, accessToken: String, now: Date
+    ) async throws -> [GoogleEvent] {
+        var query = [
+            "singleEvents": "true", "maxResults": "250",
+            "timeMin": ISO8601DateFormatter().string(from: now),
+            "timeMax": ISO8601DateFormatter().string(from: now.addingTimeInterval(days * 86_400)),
+        ]
+        query["eventTypes"] = eventType
+        var events: [GoogleEvent] = []
+        while true {
+            let page: Page<GoogleEvent> = try await get(eventsURL(calendarID), query: query, accessToken: accessToken)
+            events += page.items ?? []
             guard let next = page.nextPageToken else { return events }
             query["pageToken"] = next
         }

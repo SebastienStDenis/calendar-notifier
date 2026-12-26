@@ -1,6 +1,6 @@
 # Calendar Notifier
 
-A Mac menu bar app that sends macOS notifications when events on your Google Calendar are added, changed or canceled, or when a guest replies to your invite. It can also set your GitHub status to busy when you're out of office.
+A Mac menu bar app that sends macOS notifications when events on your Google Calendar are added, changed or canceled, or when a guest replies to your invite. The menu shows your next events, with a button to join the video call, and the menu bar shows the next one today and when the current one ends. It can also set your GitHub status to busy when you're out of office.
 
 **[Download for Mac](https://github.com/SebastienStDenis/calendar-notifier/releases/latest/download/CalendarNotifier.dmg)**
 
@@ -11,7 +11,7 @@ You need macOS 26 or later.
 1. Download the app and drag it to Applications.
 2. Open it. macOS blocks it the first time, so go to System Settings > Privacy & Security and click "Open Anyway".
 3. Click the calendar icon in the menu bar and choose "Add Google Account". Check all the boxes when Google asks.
-4. Clicking a notification opens the event in Google Calendar. To use Notion Calendar instead, choose it under "Open Events In" in the app's settings.
+4. Clicking a notification or an event in the menu opens it in Google Calendar. To use Notion Calendar instead, choose it under "Open Events In" in the app's settings.
 
 To build it yourself instead of steps 1 and 2, delete any downloaded copy, install Apple's command line tools (`xcode-select --install`), clone this repo and run `make install`.
 

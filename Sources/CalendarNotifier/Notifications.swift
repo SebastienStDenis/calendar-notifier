@@ -49,9 +49,7 @@ final class Notifications: NSObject, UNUserNotificationCenterDelegate {
         let link: String?
         switch Settings.savedCalendarApp {
         case .notion:
-            let isHidden = NSRunningApplication.runningApplications(withBundleIdentifier: "com.cron.electron")
-                .contains { $0.activationPolicy == .accessory }
-            link = info[isHidden ? "linkWhenHidden" : "link"] as? String
+            link = info[NotionCalendarLink.isAppHidden ? "linkWhenHidden" : "link"] as? String
         case .google: link = info["googleLink"] as? String
         }
         guard let url = link.flatMap({ URL(string: $0) }) else { return }

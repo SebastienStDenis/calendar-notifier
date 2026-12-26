@@ -11,6 +11,8 @@ final class Accounts {
         didSet { if !readsOutOfOffice { outOfOffice = [:] } }
     }
     private var outOfOffice: [String: [OutOfOffice]] = [:]
+    /// By account, then by calendar.
+    private var upcoming: [String: [String: [GoogleEvent]]] = [:]
 
     private var emails: Set<String> { Set(states.map(\.email)) }
 
@@ -72,8 +74,26 @@ final class Accounts {
 
     var haveOutOfOffice: Bool { states.allSatisfy { outOfOffice[$0.email] != nil } }
 
+    var upcomingEvents: [UpcomingEvent] {
+        states.flatMap { account in
+            account.calendars.filter(\.isOn).flatMap { calendar in
+                (upcoming[account.email]?[calendar.id] ?? [])
+                    .compactMap { UpcomingEvent($0, account: account.email, color: calendar.color, emails: emails) }
+            }
+        }
+    }
+
+    /// False without any calendar turned on.
+    var haveUpcomingEvents: Bool {
+        let loaded = states.flatMap { account in
+            account.calendars.filter(\.isOn).map { upcoming[account.email]?[$0.id] != nil }
+        }
+        return !loaded.isEmpty && loaded.allSatisfy { $0 }
+    }
+
     func remove(_ email: String) {
         states.removeAll { $0.email == email }
+        upcoming[email] = nil
         outOfOffice[email] = nil
         accessTokens[email] = nil
         expiredSignIns.remove(email)
@@ -86,6 +106,7 @@ final class Accounts {
         guard let account = states.firstIndex(where: { $0.email == email }),
               let calendar = states[account].calendars.firstIndex(where: { $0.id == id }) else { return }
         states[account].calendars[calendar].toggle()
+        upcoming[email]?[id] = nil
         try save(states[account])
     }
 
@@ -146,6 +167,7 @@ final class Accounts {
             for calendar in states[index].calendars where calendar.isOn {
                 do {
                     try await check(calendar, email: email, token: token)
+                    try await loadUpcoming(calendar.id, email: email, token: token)
                 } catch {
                     failed.append(calendar.name)
                 }
@@ -167,6 +189,13 @@ final class Accounts {
             if (error as? HTTPError)?.status == 401 { accessTokens[email] = nil }
             problems[email] = error.localizedDescription
         }
+    }
+
+    private func loadUpcoming(_ id: String, email: String, token: String) async throws {
+        let events = try await sync.upcoming(in: id, accessToken: token, now: .now)
+        // The calendar may have been switched off, or its account removed, while Google was answering.
+        guard states.first(where: { $0.email == email })?.calendars.first(where: { $0.id == id })?.isOn == true else { return }
+        upcoming[email, default: [:]][id] = events
     }
 
     private func check(_ calendar: SavedCalendar, email: String, token: String) async throws {
