@@ -17,7 +17,7 @@ struct CalendarNotifierApp: App {
                 MenuBarIcon(
                     needsAction: !delegate.notifications.isAllowed || delegate.accounts.needSignIn
                         || delegate.gitHub.needsSignIn || delegate.updates.isUnseen,
-                    isBusy: delegate.settings.showsBusy && delegate.gitHub.isBusy)
+                    isBusy: delegate.gitHub.isBusy)
                 if delegate.settings.showsEvent, let event = Agenda(delegate.accounts.upcomingEvents, now: now).menuBarEvent {
                     // The menu bar ignores the spacing of the stack.
                     Text(" " + event.menuBarText(at: now, showsTitle: delegate.settings.showsEventName))

@@ -127,9 +127,6 @@ struct Panel: View {
                     "Include Event Names",
                     isOn: Binding(get: { settings.showsEventName }, set: { settings.showsEventName = $0 }))
                     .disabled(!settings.showsEvent)
-                Toggle(
-                    "Show GitHub Busy Status",
-                    isOn: Binding(get: { settings.showsBusy }, set: { settings.showsBusy = $0 }))
             }
             Toggle("Open at Login", isOn: Binding(get: { settings.opensAtLogin }, set: { setOpensAtLogin($0) }))
             Divider()
