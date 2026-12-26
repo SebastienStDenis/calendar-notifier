@@ -46,8 +46,6 @@ final class Notifications: NSObject, UNUserNotificationCenterDelegate {
         _ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse
     ) async {
         let info = response.notification.request.content.userInfo
-        // Notifications that aren't about an event have no links.
-        guard !info.isEmpty else { return }
         let link: String?
         switch Settings.savedCalendarApp {
         case .notion:
@@ -55,8 +53,6 @@ final class Notifications: NSObject, UNUserNotificationCenterDelegate {
                 .contains { $0.activationPolicy == .accessory }
             link = info[isHidden ? "linkWhenHidden" : "link"] as? String
         case .google: link = info["googleLink"] as? String
-        // Finding the event would need access to the Mac's calendars, so this only opens the app.
-        case .apple: link = "ical://"
         }
         guard let url = link.flatMap({ URL(string: $0) }) else { return }
         _ = await MainActor.run { NSWorkspace.shared.open(url) }
