@@ -13,7 +13,7 @@ final class Settings {
     }
 
     nonisolated static var savedCalendarApp: CalendarApp {
-        UserDefaults.standard.string(forKey: "calendarApp").flatMap(CalendarApp.init) ?? .notion
+        UserDefaults.standard.string(forKey: "calendarApp").flatMap(CalendarApp.init) ?? .google
     }
 
     init() {
