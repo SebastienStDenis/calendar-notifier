@@ -8,6 +8,7 @@ struct UpdateError: Error {}
 final class Updates {
     private(set) var available: Release?
     private(set) var isInstalling = false
+    private(set) var isChecking = false
     private var skippedVersion = UserDefaults.standard.string(forKey: "skippedVersion")
 
     private static let repository = "SebastienStDenis/calendar-notifier"
@@ -15,15 +16,27 @@ final class Updates {
     /// There is an update that you did not skip.
     var isUnseen: Bool { available != nil && available?.version != skippedVersion }
 
-    func check() async {
+    func check() async throws {
         guard let installed = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String,
-              let latest = try? await Release.latest(in: Self.repository, transport: Accounts.transport) else { return }
+              let latest = try await Release.latest(in: Self.repository, transport: Accounts.transport) else { throw UpdateError() }
         available = latest.isNewer(than: installed) ? latest : nil
     }
 
+    /// Also shows an update that you skipped, because you asked for it.
+    func checkNow() async throws {
+        isChecking = true
+        defer { isChecking = false }
+        try await check()
+        if available != nil { setSkippedVersion(nil) }
+    }
+
     func skip() {
-        skippedVersion = available?.version
-        UserDefaults.standard.set(skippedVersion, forKey: "skippedVersion")
+        setSkippedVersion(available?.version)
+    }
+
+    private func setSkippedVersion(_ version: String?) {
+        skippedVersion = version
+        UserDefaults.standard.set(version, forKey: "skippedVersion")
     }
 
     func install() async throws {

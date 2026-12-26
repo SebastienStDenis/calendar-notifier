@@ -90,7 +90,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         Task {
             while true {
-                await updates.check()
+                try? await updates.check()
                 try? await Task.sleep(for: .seconds(3600))
             }
         }

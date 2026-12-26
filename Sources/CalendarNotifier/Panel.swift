@@ -83,8 +83,11 @@ struct Panel: View {
             if let release = updates.available {
                 Button(updates.isInstalling ? "Updating…" : "Update to \(release.version)", action: installUpdate)
                     .disabled(updates.isInstalling)
-                Divider()
+            } else {
+                Button(updates.isChecking ? "Checking for Update…" : "Check for Update", action: checkForUpdate)
+                    .disabled(updates.isChecking)
             }
+            Divider()
             if hasAccounts {
                 Button("Manage Accounts") { animate { isManagingAccounts.wrappedValue = true } }
                 Divider()
@@ -488,6 +491,15 @@ struct Panel: View {
         Task {
             if await !accounts.showTest() {
                 showAlert("No event to test with", "The test needs an upcoming event that has a set time and does not repeat.")
+            }
+        }
+    }
+
+    /// An update that is found shows up in the header.
+    private func checkForUpdate() {
+        Task.immediate {
+            do { try await updates.checkNow() } catch {
+                showAlert("Could not check for an update", "Check your internet connection or try again later.")
             }
         }
     }
