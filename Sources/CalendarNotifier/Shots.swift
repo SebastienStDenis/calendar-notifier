@@ -6,7 +6,7 @@ import SwiftUI
 enum Shots {
     static func run(_ d: AppDelegate) async {
         let display = CGMainDisplayID()
-        let options = [kCGDisplayShowDuplicateLowResolutionModes: true] as CFDictionary
+        let options = ["kCGDisplayResolution": true] as CFDictionary
         let modes = (CGDisplayCopyAllDisplayModes(display, options) as? [CGDisplayMode]) ?? []
         for m in modes { print("mode", m.width, m.height, m.pixelWidth, m.pixelHeight) }
         if let best = modes.filter({ $0.pixelWidth == 2 * $0.width && $0.width >= 800 }).max(by: { $0.width < $1.width }) {

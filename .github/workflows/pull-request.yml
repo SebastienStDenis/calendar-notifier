@@ -16,14 +16,5 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0 # The build script finds the version from the commits on origin/main.
-      - run: scripts/build.sh
-      - timeout-minutes: 3
-        run: |
-          mkdir shots
-          for x in 218 228 238; do
-            X_AT=$x "build/Calendar Notifier.app/Contents/MacOS/CalendarNotifier" 2>&1 | tail -80
-            for t in light dark; do mv shots/$t-x.png shots/$t-x$x.png; done
-          done
-          ls -l shots
-          tar czf shots.tgz shots
-          echo B64START; base64 -b 3000 -i shots.tgz; echo B64END
+      - run: swift test
+      - run: scripts/build.sh --arch arm64 --arch x86_64
