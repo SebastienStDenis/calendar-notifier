@@ -17,7 +17,7 @@ To build it yourself instead of steps 1 and 2, delete any downloaded copy, insta
 
 ## Updates
 
-When there is an update, click "Update" in the menu. Merges into `main` that change the app publish one.
+The app checks for updates every hour. To check right away, choose "Check for Update" in its settings. When there is an update, click "Update" in the menu. Merges into `main` that change the app publish one.
 
 ## Tests
 
