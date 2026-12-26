@@ -120,12 +120,26 @@ public struct GoogleEvent: Codable, Equatable, Sendable {
         conferenceData?.entryPoints?.first { $0.entryPointType == "video" }?.uri ?? hangoutLink
     }
 
-    /// The event's page in Google Calendar, or its day when the page isn't known.
-    public func googleCalendarURL(account: String) -> URL? {
+    /// The event in Google Calendar.
+    public func googleCalendarURL(account: String, calendarID: String) -> URL? {
+        let link = htmlLink ?? "https://www.google.com/calendar/event?" + formEncode(["eid": linkID(calendarID: calendarID)])
         // Without the account, the browser would use the one that signed in first.
-        let query = formEncode(["authuser": account])
-        if let htmlLink { return URL(string: htmlLink + (htmlLink.contains("?") ? "&" : "?") + query) }
+        return URL(string: link + (link.contains("?") ? "&" : "?") + formEncode(["authuser": account]))
+    }
+
+    /// Events saved by versions before 1.95 have no link, so this builds the ID that Google puts in it.
+    private func linkID(calendarID: String) -> String {
+        var calendar = calendarID
+        for (domain, short) in ["@gmail.com": "@m", "@group.calendar.google.com": "@g"] where calendar.hasSuffix(domain) {
+            calendar = calendar.dropLast(domain.count) + short
+        }
+        return Data("\(id) \(calendar)".utf8).base64EncodedString().replacingOccurrences(of: "=", with: "")
+    }
+
+    /// The day of the event in Google Calendar, for events that are no longer there.
+    public func googleCalendarDayURL(account: String) -> URL? {
         guard let start else { return nil }
+        let query = formEncode(["authuser": account])
         let day = Calendar(identifier: .gregorian).dateComponents([.year, .month, .day], from: start.date)
         return URL(string: "https://calendar.google.com/calendar/r/day/\(day.year!)/\(day.month!)/\(day.day!)?\(query)")
     }
