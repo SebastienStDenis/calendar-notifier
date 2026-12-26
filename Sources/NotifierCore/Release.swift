@@ -3,6 +3,7 @@ import Foundation
 public struct Release: Equatable, Sendable {
     public let version: String
     public let download: URL
+    public init(version: String, download: URL) { self.version = version; self.download = download }
 
     private struct Response: Decodable {
         struct Asset: Decodable { var browser_download_url: URL }
