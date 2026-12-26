@@ -50,8 +50,8 @@ struct Panel: View {
     private var header: some View {
         HStack {
             Text("Calendar Notifier").font(.headline)
-            headerPill
             Spacer()
+            headerPill
             if isManagingAccounts.wrappedValue { doneButton } else { settingsMenu }
         }
     }
@@ -64,7 +64,7 @@ struct Panel: View {
 
     /// One pill for the check and the update, so that it grows from one into the other.
     private var headerPill: some View {
-        ZStack(alignment: .leading) {
+        ZStack(alignment: .trailing) {
             if let content = headerPillContent {
                 ZStack {
                     switch content {
@@ -75,6 +75,8 @@ struct Panel: View {
                 .clipShape(.capsule)
                 .glassEffect(in: .capsule)
                 .padding(.vertical, -6)
+                // The round button beside it sticks out of its frame by this much.
+                .padding(.trailing, 6)
             }
         }
         .animation(reduceMotion ? nil : .smooth(duration: 0.3), value: headerPillContent)
