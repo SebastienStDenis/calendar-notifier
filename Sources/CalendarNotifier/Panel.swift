@@ -49,7 +49,12 @@ struct Panel: View {
     private var updatePill: some View {
         Button(action: installUpdate) {
             HStack(spacing: 5) {
-                Image(nsImage: Self.updateIcon).accessibilityHidden(true)
+                Image(nsImage: Self.updateIcon)
+                    .overlay(alignment: .bottomTrailing) {
+                        // The same dot as on the menu bar icon, to show that the update is the reason for it.
+                        if updates.isUnseen { Circle().fill(.red).frame(width: 5, height: 5) }
+                    }
+                    .accessibilityHidden(true)
                 Text(updates.isInstalling ? "Updating…" : "Update").font(.subheadline.weight(.medium))
             }
             .padding(.leading, 8)
