@@ -10,6 +10,7 @@ struct Panel: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private let isManagingAccounts = State(initialValue: false)
+    private let isHoveringSkip = State(initialValue: false)
     /// Follows `optionalRows` with an animation. Animating in place would not resize the window smoothly.
     private let shownRows = State<OptionalRows?>(initialValue: nil)
 
@@ -46,20 +47,24 @@ struct Panel: View {
     }
 
     private var updatePill: some View {
-        HStack(spacing: 0) {
-            Button(action: installUpdate) {
-                HStack(spacing: 5) {
-                    Image(nsImage: Self.updateIcon).accessibilityHidden(true)
-                    Text(updates.isInstalling ? "Updating…" : "Update").font(.subheadline.weight(.medium))
-                }
-                .padding(.leading, 8)
-                .padding(.trailing, updates.isInstalling ? 10 : 6)
-                .frame(height: 28)
+        Button(action: installUpdate) {
+            HStack(spacing: 5) {
+                Image(nsImage: Self.updateIcon).accessibilityHidden(true)
+                Text(updates.isInstalling ? "Updating…" : "Update").font(.subheadline.weight(.medium))
             }
-            .buttonStyle(HoverButtonStyle(shape: AnyShape(.capsule)))
-            .disabled(updates.isInstalling)
+            .padding(.leading, 8)
+            // Leaves room for the close button, which sits on top so that the highlight fills the whole pill.
+            .padding(.trailing, updates.isInstalling ? 10 : 32)
+            .frame(height: 28)
+        }
+        .buttonStyle(HoverButtonStyle(shape: AnyShape(.capsule), highlightsOnHover: !isHoveringSkip.wrappedValue))
+        .disabled(updates.isInstalling)
+        .overlay(alignment: .trailing) {
             if !updates.isInstalling {
-                closeButton("Skip This Update") { animate { updates.skip() } }.padding(.trailing, 2)
+                closeButton("Skip This Update") { animate { updates.skip() } }
+                    .onHover { isHoveringSkip.wrappedValue = $0 }
+                    .onDisappear { isHoveringSkip.wrappedValue = false }
+                    .padding(.trailing, 2)
             }
         }
         .glassEffect(in: .capsule)
@@ -612,9 +617,10 @@ private struct Checkmark: Shape {
 private struct HoverButtonStyle: ButtonStyle {
     var shape = AnyShape(.rect(cornerRadius: 10))
     var highlight = Color.primary
+    var highlightsOnHover = true
 
     func makeBody(configuration: Configuration) -> some View {
-        HoverLabel(configuration: configuration, shape: shape, highlight: highlight)
+        HoverLabel(configuration: configuration, shape: shape, highlight: highlight, highlightsOnHover: highlightsOnHover)
     }
 }
 
@@ -622,10 +628,11 @@ private struct HoverLabel: View {
     let configuration: ButtonStyleConfiguration
     let shape: AnyShape
     let highlight: Color
+    let highlightsOnHover: Bool
     private let isHovered = State(initialValue: false)
 
     var body: some View {
-        let isActive = isHovered.wrappedValue || configuration.isPressed
+        let isActive = isHovered.wrappedValue && highlightsOnHover || configuration.isPressed
         configuration.label
             .foregroundStyle(.primary)
             .overlay { shape.fill(highlight.opacity(configuration.isPressed ? 0.18 : isActive ? 0.09 : 0)) }
