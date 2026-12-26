@@ -1,0 +1,20 @@
+name: Pull request
+
+on: pull_request
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pull-request-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: xcode-27
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # The build script finds the version from the commits on origin/main.
+      - run: swift test
+      - run: scripts/build.sh --arch arm64 --arch x86_64
