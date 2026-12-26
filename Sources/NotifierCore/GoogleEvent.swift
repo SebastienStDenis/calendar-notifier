@@ -93,6 +93,7 @@ public struct ConferenceData: Codable, Equatable, Sendable {
 public struct GoogleEvent: Codable, Equatable, Sendable {
     public var id: String
     public var status: String?
+    public var eventType: String?
     public var created: String?
     public var summary: String?
     public var description: String?

@@ -1,4 +1,4 @@
-/// Where an event opens when its notification is clicked.
+/// Where an event opens when it is clicked in the menu or in a notification.
 public enum CalendarApp: String, CaseIterable, Sendable {
     case google, notion
 

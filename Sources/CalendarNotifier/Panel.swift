@@ -3,6 +3,7 @@ import SwiftUI
 
 struct Panel: View {
     let accounts: Accounts
+    let clock: Clock
     let gitHub: GitHub
     let notifications: Notifications
     let settings: Settings
@@ -10,6 +11,7 @@ struct Panel: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private let isManagingAccounts = State(initialValue: false)
+    private let showsMoreEvents = State(initialValue: false)
     private let isHoveringSkip = State(initialValue: false)
     /// Follows `optionalRows` with an animation. Animating in place would not resize the window smoothly.
     private let shownRows = State<OptionalRows?>(initialValue: nil)
@@ -21,6 +23,8 @@ struct Panel: View {
                 sections.padding(16)
             }
             .scrollBounceBehavior(.basedOnSize)
+            // With a mouse connected, the scroll bar would take up space and make the content narrower.
+            .scrollIndicators(.never)
             .frame(maxHeight: (NSScreen.main?.visibleFrame.height ?? 800) - 80)
             .fixedSize(horizontal: false, vertical: true)
         }
@@ -29,12 +33,18 @@ struct Panel: View {
             settings.refreshOpensAtLogin()
             await notifications.refreshPermission()
         }
-        .onAppear { shownRows.wrappedValue = optionalRows }
+        .onAppear {
+            clock.refresh()
+            shownRows.wrappedValue = optionalRows
+        }
         .onChange(of: optionalRows) {
             // The code takes a moment to arrive. Showing something in between would make the panel jump.
             if !optionalRows.isRequestingCode { animate { shownRows.wrappedValue = optionalRows } }
         }
-        .onDisappear { isManagingAccounts.wrappedValue = false }
+        .onDisappear {
+            isManagingAccounts.wrappedValue = false
+            showsMoreEvents.wrappedValue = false
+        }
     }
 
     private var header: some View {
@@ -111,6 +121,16 @@ struct Panel: View {
                 ForEach(CalendarApp.allCases, id: \.self) { Text($0.label) }
             }
             .pickerStyle(.menu)
+            Menu("Menu Bar") {
+                Toggle("Show Next Event", isOn: Binding(get: { settings.showsEvent }, set: { settings.showsEvent = $0 }))
+                Toggle(
+                    "Include Event Names",
+                    isOn: Binding(get: { settings.showsEventName }, set: { settings.showsEventName = $0 }))
+                    .disabled(!settings.showsEvent)
+                Toggle(
+                    "Show GitHub Busy Status",
+                    isOn: Binding(get: { settings.showsBusy }, set: { settings.showsBusy = $0 }))
+            }
             Toggle("Open at Login", isOn: Binding(get: { settings.opensAtLogin }, set: { setOpensAtLogin($0) }))
             Divider()
             Link("Privacy Policy", destination: URL(string: "https://sebastienstdenis.github.io/calendar-notifier/privacy")!)
@@ -134,6 +154,7 @@ struct Panel: View {
             } else if rows.offersBusy {
                 outOfOfficeRow
             }
+            upcoming(rows.agenda)
             section("Notifications") {
                 types
                     .disabled(!notifications.isAllowed)
@@ -145,6 +166,7 @@ struct Panel: View {
 
     private var optionalRows: OptionalRows {
         OptionalRows(
+            agenda: Agenda(accounts.upcomingEvents, now: clock.now),
             needsPermission: !notifications.isAllowed, isRequestingCode: gitHub.isRequestingCode, signInCode: gitHub.signInCode,
             hasGitHub: gitHub.hasAccount, isBusy: gitHub.isBusy, offersBusy: gitHub.offersBusy)
     }
@@ -157,6 +179,75 @@ struct Panel: View {
                 .accessibilityAddTraits(.isHeader)
             content()
         }
+    }
+
+    @ViewBuilder
+    private func upcoming(_ agenda: Agenda) -> some View {
+        if agenda.isToday || !agenda.allDay.isEmpty {
+            section("Today") {
+                if !agenda.allDay.isEmpty { allDayChips(agenda.allDay) }
+                if agenda.isToday { eventList(agenda) }
+            }
+        }
+        if !agenda.isToday, !agenda.events.isEmpty || !agenda.allDayTomorrow.isEmpty {
+            section("Tomorrow") {
+                if !agenda.allDayTomorrow.isEmpty { allDayChips(agenda.allDayTomorrow) }
+                eventList(agenda)
+            }
+        }
+    }
+
+    private func allDayChips(_ events: [UpcomingEvent]) -> some View {
+        GlassEffectContainer(spacing: 0) {
+            FlowLayout(spacing: 6) {
+                ForEach(events) { event in AllDayChip(event: event, calendarApp: settings.calendarApp) { open(event) } }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func eventList(_ agenda: Agenda) -> some View {
+        if !agenda.events.isEmpty { eventCards(agenda.events, now: agenda.now) }
+        if !agenda.more.isEmpty { moreEvents(agenda) }
+    }
+
+    private func eventCards(_ events: [UpcomingEvent], now: Date) -> some View {
+        GlassEffectContainer(spacing: 0) {
+            VStack(spacing: 8) {
+                ForEach(events) { event in
+                    EventCard(
+                        event: event, now: now, calendarApp: settings.calendarApp, open: { open(event) }, join: join)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func moreEvents(_ agenda: Agenda) -> some View {
+        if showsMoreEvents.wrappedValue {
+            eventCards(agenda.more, now: agenda.now)
+        } else {
+            Button { animate { showsMoreEvents.wrappedValue = true } } label: {
+                Text("\(agenda.more.count) More")
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 12)
+                    .frame(height: 24)
+            }
+            .buttonStyle(HoverButtonStyle(shape: AnyShape(.capsule)))
+            .glassEffect(.regular.interactive(), in: .capsule)
+            .frame(maxWidth: .infinity)
+        }
+    }
+
+    private func open(_ event: UpcomingEvent) {
+        dismiss()
+        event.open(in: settings.calendarApp)
+    }
+
+    private func join(_ url: URL) {
+        dismiss()
+        NSWorkspace.shared.open(url)
     }
 
     private var busyPill: some View {
@@ -537,6 +628,7 @@ struct Panel: View {
 }
 
 private struct OptionalRows: Equatable {
+    let agenda: Agenda
     let needsPermission: Bool
     let isRequestingCode: Bool
     let signInCode: String?
@@ -619,7 +711,7 @@ private struct Checkmark: Shape {
     }
 }
 
-private struct HoverButtonStyle: ButtonStyle {
+struct HoverButtonStyle: ButtonStyle {
     var shape = AnyShape(.rect(cornerRadius: 10))
     var highlight = Color.primary
     var highlightsOnHover = true
@@ -660,7 +752,7 @@ private extension View {
     }
 }
 
-private extension Color {
+extension Color {
     static let mutedRed = Color.red.mix(with: .primary, by: 0.5)
     static let busyOrange = Color.orange.mix(with: .primary, by: 0.4)
 

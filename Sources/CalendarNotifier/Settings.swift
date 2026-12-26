@@ -12,6 +12,16 @@ final class Settings {
         didSet { UserDefaults.standard.set(calendarApp.rawValue, forKey: "calendarApp") }
     }
 
+    // What the menu bar shows next to the icon.
+    var showsEvent = isOn("showsEvent") { didSet { UserDefaults.standard.set(showsEvent, forKey: "showsEvent") } }
+    var showsEventName = isOn("showsEventName") {
+        didSet { UserDefaults.standard.set(showsEventName, forKey: "showsEventName") }
+    }
+    var showsBusy = isOn("showsBusy") { didSet { UserDefaults.standard.set(showsBusy, forKey: "showsBusy") } }
+
+    /// On until it is turned off.
+    private static func isOn(_ key: String) -> Bool { UserDefaults.standard.object(forKey: key) as? Bool ?? true }
+
     nonisolated static var savedCalendarApp: CalendarApp {
         UserDefaults.standard.string(forKey: "calendarApp").flatMap(CalendarApp.init) ?? .google
     }

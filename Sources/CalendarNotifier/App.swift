@@ -1,4 +1,5 @@
 import AppKit
+import NotifierCore
 import SwiftUI
 
 @main
@@ -7,12 +8,21 @@ struct CalendarNotifierApp: App {
 
     var body: some Scene {
         MenuBarExtra {
-            Panel(accounts: delegate.accounts, gitHub: delegate.gitHub, notifications: delegate.notifications, settings: delegate.settings, updates: delegate.updates)
+            Panel(
+                accounts: delegate.accounts, clock: delegate.clock, gitHub: delegate.gitHub,
+                notifications: delegate.notifications, settings: delegate.settings, updates: delegate.updates)
         } label: {
-            MenuBarIcon(
-                needsAction: !delegate.notifications.isAllowed || delegate.accounts.needSignIn
-                    || delegate.gitHub.needsSignIn || delegate.updates.isUnseen,
-                isBusy: delegate.gitHub.isBusy)
+            let now = delegate.clock.now
+            HStack {
+                MenuBarIcon(
+                    needsAction: !delegate.notifications.isAllowed || delegate.accounts.needSignIn
+                        || delegate.gitHub.needsSignIn || delegate.updates.isUnseen,
+                    isBusy: delegate.settings.showsBusy && delegate.gitHub.isBusy)
+                if delegate.settings.showsEvent, let event = Agenda(delegate.accounts.upcomingEvents, now: now).menuBarEvent {
+                    // The menu bar ignores the spacing of the stack.
+                    Text(" " + event.menuBarText(at: now, showsTitle: delegate.settings.showsEventName))
+                }
+            }
         }
         .menuBarExtraStyle(.window)
     }
@@ -57,6 +67,7 @@ private struct MenuBarIcon: View {
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
+    let clock = Clock()
     let notifications = Notifications()
     let settings = Settings()
     let updates = Updates()
@@ -75,6 +86,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         activity = ProcessInfo.processInfo.beginActivity(
             options: .userInitiatedAllowingIdleSystemSleep, reason: "Checking calendars every minute")
         notifications.start()
+        Task { await clock.run() }
         Task {
             while true {
                 await accounts.checkAll()
