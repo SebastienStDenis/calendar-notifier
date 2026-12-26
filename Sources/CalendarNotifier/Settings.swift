@@ -8,6 +8,13 @@ final class Settings {
     private(set) var enabledTypes: Set<NotificationType>
     private(set) var collapsedAccounts = Set(UserDefaults.standard.stringArray(forKey: "collapsedAccounts") ?? [])
     private(set) var opensAtLogin = false
+    var calendarApp = Settings.savedCalendarApp {
+        didSet { UserDefaults.standard.set(calendarApp.rawValue, forKey: "calendarApp") }
+    }
+
+    nonisolated static var savedCalendarApp: CalendarApp {
+        UserDefaults.standard.string(forKey: "calendarApp").flatMap(CalendarApp.init) ?? .google
+    }
 
     init() {
         let off = UserDefaults.standard.stringArray(forKey: "typesTurnedOff") ?? []

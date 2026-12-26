@@ -109,6 +109,7 @@ public struct GoogleEvent: Codable, Equatable, Sendable {
     public var attendeesOmitted: Bool?
     public var guestsCanModify: Bool?
     public var hangoutLink: String?
+    public var htmlLink: String?
     public var conferenceData: ConferenceData?
 
     public var isCancelled: Bool { status == "cancelled" }
@@ -117,6 +118,16 @@ public struct GoogleEvent: Codable, Equatable, Sendable {
 
     var videoLink: String? {
         conferenceData?.entryPoints?.first { $0.entryPointType == "video" }?.uri ?? hangoutLink
+    }
+
+    /// The event's page in Google Calendar, or its day when the page isn't known.
+    public func googleCalendarURL(account: String) -> URL? {
+        // Without the account, the browser would use the one that signed in first.
+        let query = formEncode(["authuser": account])
+        if let htmlLink { return URL(string: htmlLink + (htmlLink.contains("?") ? "&" : "?") + query) }
+        guard let start else { return nil }
+        let day = Calendar(identifier: .gregorian).dateComponents([.year, .month, .day], from: start.date)
+        return URL(string: "https://calendar.google.com/calendar/r/day/\(day.year!)/\(day.month!)/\(day.day!)?\(query)")
     }
 
     /// On a shared calendar the calendar itself is the organizer, so the creator decides.
@@ -196,6 +207,7 @@ public struct GoogleEvent: Codable, Equatable, Sendable {
         copy.id = id
         copy.recurringEventId = self.id
         copy.recurrence = nil
+        copy.htmlLink = nil
         copy.originalStartTime = start
         copy.start = start
         copy.end = start.advanced(by: duration)

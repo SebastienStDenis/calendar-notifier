@@ -446,6 +446,15 @@ private func split(
     #expect(NotionCalendarLink(event: event)?.url != NotionCalendarLink(event: event)?.url)
 }
 
+@Test func buildsGoogleCalendarURL() throws {
+    let link = #","htmlLink":"https://www.google.com/calendar/event?eid=abc""#
+    #expect(try meeting(extra: link).googleCalendarURL(account: "me@co.com")?.absoluteString
+        == "https://www.google.com/calendar/event?eid=abc&authuser=me%40co.com")
+    let allDay = try event(#"{"id":"a","start":{"date":"2026-12-24"},"end":{"date":"2026-12-25"}}"#)
+    #expect(allDay.googleCalendarURL(account: "me@co.com")?.absoluteString
+        == "https://calendar.google.com/calendar/r/day/2026/12/24?authuser=me%40co.com")
+}
+
 @Test func repliesFromGuestsInvitedSinceTheLastCheckAreReported() throws {
     func mine(_ guests: [String: String], created: String = "2026-12-23T11:00:00.000Z", extra: String = "") throws -> GoogleEvent {
         let attendees = guests.map { #"{"email":"\#($0)@co.com","responseStatus":"\#($1)"}"# }.joined(separator: ",")

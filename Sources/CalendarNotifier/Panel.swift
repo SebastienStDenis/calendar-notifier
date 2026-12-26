@@ -94,6 +94,10 @@ struct Panel: View {
                 Divider()
             }
             Button("Send Test Notification", action: sendTest).disabled(!notifications.isAllowed)
+            Picker("Open Events In", selection: Binding(get: { settings.calendarApp }, set: { settings.calendarApp = $0 })) {
+                ForEach(CalendarApp.allCases, id: \.self) { Text($0.label) }
+            }
+            .pickerStyle(.menu)
             Toggle("Open at Login", isOn: Binding(get: { settings.opensAtLogin }, set: { setOpensAtLogin($0) }))
             Divider()
             Link("Privacy Policy", destination: URL(string: "https://sebastienstdenis.github.io/calendar-notifier/privacy")!)
