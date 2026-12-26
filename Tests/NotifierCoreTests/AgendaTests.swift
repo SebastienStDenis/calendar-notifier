@@ -109,24 +109,26 @@ private func allDay(_ title: String, _ start: String, _ end: String) throws -> U
     func time(_ minutes: Double) -> String {
         now.addingTimeInterval(minutes * 60).formatted(date: .omitted, time: .shortened)
     }
-    #expect(try upcoming("Sync", 12, 42)?.menuBarText(at: now) == "Sync · in 12 min")
+    #expect(try upcoming("Sync", 12, 42)?.menuBarText(at: now) == "Sync · in 12 m")
     #expect(try upcoming("Sync", 60, 90)?.menuBarText(at: now) == "Sync · \(time(60))")
-    #expect(try upcoming("Sync", 0, 30)?.menuBarText(at: now) == "Sync · until \(time(30))")
-    #expect(try upcoming("Sync", 12, 42)?.menuBarText(at: now, showsTitle: false) == "In 12 min")
+    #expect(try upcoming("Sync", -30, 60)?.menuBarText(at: now) == "Sync · until \(time(60))")
+    #expect(try upcoming("Sync", -30, 18)?.menuBarText(at: now) == "Sync · 18 m left")
+    #expect(try upcoming("Sync", 12, 42)?.menuBarText(at: now, showsTitle: false) == "In 12 m")
     #expect(try upcoming("Sync", 60, 90)?.menuBarText(at: now, showsTitle: false) == time(60))
-    #expect(try upcoming("Sync", 0, 30)?.menuBarText(at: now, showsTitle: false) == "Until \(time(30))")
+    #expect(try upcoming("Sync", -30, 60)?.menuBarText(at: now, showsTitle: false) == "Until \(time(60))")
+    #expect(try upcoming("Sync", -30, 18)?.menuBarText(at: now, showsTitle: false) == "18 m left")
     // Cards always have the full range, with a note within an hour of the start or the end.
     func note(_ start: Double, _ end: Double) throws -> String? {
         let parts = try upcoming("Sync", start, end)!.detail(at: now).components(separatedBy: " · ")
         #expect(parts[0].contains("–"))
         return parts.count > 1 ? parts[1] : nil
     }
-    #expect(try note(-30, 18) == "18 min left")
+    #expect(try note(-30, 18) == "18 m left")
     #expect(try note(-30, 60) == nil)
-    #expect(try note(12, 42) == "in 12 min")
+    #expect(try note(12, 42) == "in 12 m")
     #expect(try note(60, 90) == nil)
     #expect(try upcoming("Quarterly planning with the whole team", 60, 90)?.menuBarText(at: now)
-        == "Quarterly planning with… · \(time(60))")
+        == "Quarterly plannin… \(time(60))")
 }
 
 @Test func findsTheVideoCall() throws {

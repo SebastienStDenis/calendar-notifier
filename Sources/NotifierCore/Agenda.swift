@@ -42,26 +42,28 @@ public struct UpcomingEvent: Equatable, Sendable, Identifiable {
         formatter.dateTemplate = "jmm"
         let range = Calendar.current.isDate(start, inSameDayAs: end)
             ? formatter.string(from: start, to: end) : "\(Self.time(start)) – \(Self.time(end))"
-        let note = isHappening(at: now)
-            ? Self.minutes(from: now, to: end).map { "\($0) min left" }
-            : Self.minutes(from: now, to: start).map { "in \($0) min" }
-        return [range, note].compactMap { $0 }.joined(separator: " · ")
+        return [range, countdown(at: now)].compactMap { $0 }.joined(separator: " · ")
     }
 
     /// Short enough to leave room for other apps. macOS hides menu bar items that don't fit.
     public func menuBarText(at now: Date, showsTitle: Bool = true) -> String {
-        let time = isHappening(at: now)
-            ? "until \(Self.time(end))"
-            : Self.minutes(from: now, to: start).map { "in \($0) min" } ?? Self.time(start)
+        let time = countdown(at: now) ?? (isHappening(at: now) ? "until \(Self.time(end))" : Self.time(start))
         if !showsTitle { return time.prefix(1).uppercased() + time.dropFirst() }
-        let limit = 24
-        let name = title.count > limit ? title.prefix(limit - 1).trimmingCharacters(in: .whitespaces) + "…" : title
-        return "\(name) · \(time)"
+        let limit = 18
+        if title.count <= limit { return "\(title) · \(time)" }
+        return "\(title.prefix(limit - 1).trimmingCharacters(in: .whitespaces))… \(time)"
+    }
+
+    /// The minutes until it starts or ends. Nil from an hour on, when the time says more.
+    private func countdown(at now: Date) -> String? {
+        isHappening(at: now)
+            ? Self.minutes(from: now, to: end).map { "\($0) m left" }
+            : Self.minutes(from: now, to: start).map { "in \($0) m" }
     }
 
     private static func time(_ date: Date) -> String { date.formatted(date: .omitted, time: .shortened) }
 
-    /// Nil from an hour on, when the time says more.
+    /// Nil from an hour on.
     private static func minutes(from now: Date, to date: Date) -> Int? {
         let minutes = Int((date.timeIntervalSince(now) / 60).rounded(.up))
         return minutes < 60 ? minutes : nil
