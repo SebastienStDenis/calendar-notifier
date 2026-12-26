@@ -20,15 +20,19 @@ final class Notifications: NSObject, UNUserNotificationCenterDelegate {
         isAllowed = await center.notificationSettings().authorizationStatus == .authorized
     }
 
-    func show(title: String, subtitle: String = "", body: String, link: NotionCalendarLink? = nil) async {
+    func show(
+        title: String, subtitle: String = "", body: String, notionLink: NotionCalendarLink? = nil, googleURL: URL? = nil
+    ) async {
         let content = UNMutableNotificationContent()
         content.title = title
         content.subtitle = subtitle
         content.body = body
         content.sound = .default
-        if let link {
-            content.userInfo = ["link": link.url.absoluteString, "linkWhenHidden": link.urlWhenHidden.absoluteString]
-        }
+        // Every link is kept, so that changing the calendar app also applies to notifications already shown.
+        let links: [String: URL?] = [
+            "link": notionLink?.url, "linkWhenHidden": notionLink?.urlWhenHidden, "googleLink": googleURL,
+        ]
+        content.userInfo = links.compactMapValues { $0?.absoluteString }
         try? await center.add(UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil))
     }
 
@@ -41,11 +45,20 @@ final class Notifications: NSObject, UNUserNotificationCenterDelegate {
     nonisolated func userNotificationCenter(
         _ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse
     ) async {
-        let isHidden = NSRunningApplication.runningApplications(withBundleIdentifier: "com.cron.electron")
-            .contains { $0.activationPolicy == .accessory }
         let info = response.notification.request.content.userInfo
-        guard let link = info[isHidden ? "linkWhenHidden" : "link"] as? String,
-              let url = URL(string: link) else { return }
+        // Notifications that aren't about an event have no links.
+        guard !info.isEmpty else { return }
+        let link: String?
+        switch Settings.savedCalendarApp {
+        case .notion:
+            let isHidden = NSRunningApplication.runningApplications(withBundleIdentifier: "com.cron.electron")
+                .contains { $0.activationPolicy == .accessory }
+            link = info[isHidden ? "linkWhenHidden" : "link"] as? String
+        case .google: link = info["googleLink"] as? String
+        // Finding the event would need access to the Mac's calendars, so this only opens the app.
+        case .apple: link = "ical://"
+        }
+        guard let url = link.flatMap({ URL(string: $0) }) else { return }
         _ = await MainActor.run { NSWorkspace.shared.open(url) }
     }
 }

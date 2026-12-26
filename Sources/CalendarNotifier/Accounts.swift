@@ -210,9 +210,10 @@ final class Accounts {
         if let person = text.person, person.contains("@"), let name = await directoryName(for: person, account: email) {
             subtitle = subtitle.replacingOccurrences(of: person, with: name)
         }
+        let event = occurrence ?? change.event
         await notifications.show(
             title: text.title, subtitle: subtitle, body: text.body,
-            link: NotionCalendarLink(event: occurrence ?? change.event))
+            notionLink: NotionCalendarLink(event: event), googleURL: event.googleCalendarURL(account: email))
     }
 
     private func directoryName(for person: String, account: String) async -> String? {
