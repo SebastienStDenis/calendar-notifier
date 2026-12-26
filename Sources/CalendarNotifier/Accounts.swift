@@ -78,17 +78,12 @@ final class Accounts {
         states.flatMap { account in
             account.calendars.filter(\.isOn).flatMap { calendar in
                 (upcoming[account.email]?[calendar.id] ?? [])
-                    .compactMap { UpcomingEvent($0, account: account.email, color: calendar.color, emails: emails) }
+                    .compactMap {
+                        UpcomingEvent(
+                            $0, account: account.email, calendarID: calendar.id, color: calendar.color, emails: emails)
+                    }
             }
         }
-    }
-
-    /// False without any calendar turned on.
-    var haveUpcomingEvents: Bool {
-        let loaded = states.flatMap { account in
-            account.calendars.filter(\.isOn).map { upcoming[account.email]?[$0.id] != nil }
-        }
-        return !loaded.isEmpty && loaded.allSatisfy { $0 }
     }
 
     func remove(_ email: String) {

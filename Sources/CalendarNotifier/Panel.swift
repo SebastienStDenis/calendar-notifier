@@ -111,6 +111,16 @@ struct Panel: View {
                 ForEach(CalendarApp.allCases, id: \.self) { Text($0.label) }
             }
             .pickerStyle(.menu)
+            Menu("Menu Bar") {
+                Toggle("Show Next Event", isOn: Binding(get: { settings.showsEvent }, set: { settings.showsEvent = $0 }))
+                Toggle(
+                    "Include Event Names",
+                    isOn: Binding(get: { settings.showsEventName }, set: { settings.showsEventName = $0 }))
+                    .disabled(!settings.showsEvent)
+                Toggle(
+                    "Show GitHub Busy Status",
+                    isOn: Binding(get: { settings.showsBusy }, set: { settings.showsBusy = $0 }))
+            }
             Toggle("Open at Login", isOn: Binding(get: { settings.opensAtLogin }, set: { setOpensAtLogin($0) }))
             Divider()
             Link("Privacy Policy", destination: URL(string: "https://sebastienstdenis.github.io/calendar-notifier/privacy")!)
@@ -134,7 +144,7 @@ struct Panel: View {
             } else if rows.offersBusy {
                 outOfOfficeRow
             }
-            if let agenda = rows.agenda { upcoming(agenda) }
+            upcoming(rows.agenda)
             section("Notifications") {
                 types
                     .disabled(!notifications.isAllowed)
@@ -145,9 +155,8 @@ struct Panel: View {
     }
 
     private var optionalRows: OptionalRows {
-        let agenda = Agenda(accounts.upcomingEvents, now: clock.now)
-        return OptionalRows(
-            agenda: agenda.events.isEmpty && agenda.allDay.isEmpty && !accounts.haveUpcomingEvents ? nil : agenda,
+        OptionalRows(
+            agenda: Agenda(accounts.upcomingEvents, now: clock.now),
             needsPermission: !notifications.isAllowed, isRequestingCode: gitHub.isRequestingCode, signInCode: gitHub.signInCode,
             hasGitHub: gitHub.hasAccount, isBusy: gitHub.isBusy, offersBusy: gitHub.offersBusy)
     }
@@ -164,24 +173,16 @@ struct Panel: View {
 
     @ViewBuilder
     private func upcoming(_ agenda: Agenda) -> some View {
-        if !agenda.allDay.isEmpty || (agenda.isToday && !agenda.events.isEmpty) {
+        if agenda.isToday || !agenda.allDay.isEmpty {
             section("Today") {
                 if !agenda.allDay.isEmpty { allDayChips(agenda.allDay) }
                 if agenda.isToday { eventList(agenda) }
             }
         }
-        if !agenda.isToday {
-            section(agenda.dayTitle) {
-                if !agenda.allDayLater.isEmpty { allDayChips(agenda.allDayLater) }
+        if !agenda.isToday, !agenda.events.isEmpty || !agenda.allDayTomorrow.isEmpty {
+            section("Tomorrow") {
+                if !agenda.allDayTomorrow.isEmpty { allDayChips(agenda.allDayTomorrow) }
                 eventList(agenda)
-            }
-        } else if agenda.events.isEmpty, agenda.allDay.isEmpty {
-            section("Upcoming") {
-                Text("No meetings in the next week")
-                    .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 14)
-                    .glassEffect(in: .rect(cornerRadius: 16))
             }
         }
     }
@@ -220,10 +221,12 @@ struct Panel: View {
                 Text("\(agenda.more.count) More")
                     .font(.subheadline.weight(.medium))
                     .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity)
+                    .padding(.horizontal, 12)
                     .frame(height: 24)
             }
             .buttonStyle(HoverButtonStyle(shape: AnyShape(.capsule)))
+            .glassEffect(.regular.interactive(), in: .capsule)
+            .frame(maxWidth: .infinity)
         }
     }
 
@@ -615,8 +618,7 @@ struct Panel: View {
 }
 
 private struct OptionalRows: Equatable {
-    /// Nil until the calendars are loaded.
-    let agenda: Agenda?
+    let agenda: Agenda
     let needsPermission: Bool
     let isRequestingCode: Bool
     let signInCode: String?

@@ -14,7 +14,7 @@ private func upcoming(
      "start":{"dateTime":"\(text(start))"},"end":{"dateTime":"\(text(end))"}\(extra)}
     """
     let event = try JSONDecoder().decode(GoogleEvent.self, from: Data(json.utf8))
-    return UpcomingEvent(event, account: "me@co.com", color: nil, emails: ["me@co.com"])
+    return UpcomingEvent(event, account: "me@co.com", calendarID: "me@co.com", color: nil, emails: ["me@co.com"])
 }
 
 private func agenda(_ events: UpcomingEvent?...) -> Agenda { Agenda(events.compactMap { $0 }, now: now) }
@@ -25,7 +25,8 @@ private func joinURL(_ fields: String) throws -> String? {
 
 private func allDay(_ title: String, _ start: String, _ end: String) throws -> UpcomingEvent? {
     let json = #"{"id":"\#(title)","summary":"\#(title)","start":{"date":"\#(start)"},"end":{"date":"\#(end)"}}"#
-    return UpcomingEvent(try JSONDecoder().decode(GoogleEvent.self, from: Data(json.utf8)), account: "me@co.com", color: nil, emails: [])
+    let event = try JSONDecoder().decode(GoogleEvent.self, from: Data(json.utf8))
+    return UpcomingEvent(event, account: "me@co.com", calendarID: "me@co.com", color: nil, emails: [])
 }
 
 @Test func leavesOutEventsYouDoNotAttend() throws {
@@ -45,7 +46,7 @@ private func allDay(_ title: String, _ start: String, _ end: String) throws -> U
     #expect(agenda.menuBarEvent == nil)
 }
 
-@Test func theNextDayHasItsOwnAllDayEvents() throws {
+@Test func tomorrowHasItsOwnAllDayEvents() throws {
     let allDays = try [
         allDay("Today", "2026-12-23", "2026-12-24"), allDay("Both", "2026-12-23", "2026-12-25"),
         allDay("Tomorrow", "2026-12-24", "2026-12-25"), allDay("After", "2026-12-25", "2026-12-26"),
@@ -53,24 +54,24 @@ private func allDay(_ title: String, _ start: String, _ end: String) throws -> U
     let sync = try [upcoming("Sync", 1440, 1470)].compactMap { $0 }
     let later = Agenda(allDays + sync, now: now)
     #expect(later.allDay.map(\.title) == ["Today", "Both"])
-    #expect(later.allDayLater.map(\.title) == ["Both", "Tomorrow"])
+    #expect(later.allDayTomorrow.map(\.title) == ["Both", "Tomorrow"])
 
     let today = Agenda(allDays + sync + [try upcoming("Now", 0, 30)].compactMap { $0 }, now: now)
-    #expect(today.allDayLater.isEmpty)
+    #expect(today.allDayTomorrow.isEmpty)
+    #expect(Agenda(allDays, now: now).allDayTomorrow.map(\.title) == ["Both", "Tomorrow"])
 }
 
-@Test func showsTheNextDayOnceTodayIsOver() throws {
+@Test func showsTomorrowOnceTodayIsOver() throws {
     let day = 1440.0
-    let tomorrow = try upcoming("Tomorrow", day, day + 30), later = try upcoming("Later", 3 * day, 3 * day + 30)
+    let tomorrow = try upcoming("Tomorrow", day, day + 30), later = try upcoming("Later", 2 * day, 2 * day + 30)
     let today = try agenda(
         later, upcoming("Over", -60, 0), upcoming("Next", 30, 60), tomorrow, upcoming("Now", -30, 30),
         upcoming("Copy", 30, 60, uid: "Next"))
     #expect(today.events.map(\.title) == ["Now", "Next"])
-    #expect(today.dayTitle == "Today")
+    #expect(today.isToday)
     #expect(agenda(later, tomorrow).events.map(\.title) == ["Tomorrow"])
-    #expect(agenda(later, tomorrow).dayTitle == "Tomorrow")
-    #expect(agenda(later).dayTitle == later?.start.formatted(.dateTime.weekday(.wide)))
-    #expect(try agenda(upcoming("Next week", 7 * day, 7 * day + 30)).events.isEmpty)
+    #expect(!agenda(later, tomorrow).isToday)
+    #expect(agenda(later).events.isEmpty)
 }
 
 @Test func countsEventsThatDoNotFit() throws {
@@ -99,8 +100,8 @@ private func allDay(_ title: String, _ start: String, _ end: String) throws -> U
     #expect(agenda().menuBarEvent == nil)
     // Back to back, the current one stays until it ends. A long one makes room for what starts during it.
     #expect(try agenda(upcoming("Now", -20, 5), upcoming("Next", 5, 40)).menuBarEvent?.title == "Now")
-    #expect(try agenda(upcoming("Focus", -120, 120), upcoming("Next", 11, 40)).menuBarEvent?.title == "Focus")
-    #expect(try agenda(upcoming("Focus", -120, 120), upcoming("Next", 10, 40)).menuBarEvent?.title == "Next")
+    #expect(try agenda(upcoming("Focus", -120, 120), upcoming("Next", 6, 40)).menuBarEvent?.title == "Focus")
+    #expect(try agenda(upcoming("Focus", -120, 120), upcoming("Next", 5, 40)).menuBarEvent?.title == "Next")
     #expect(try agenda(upcoming("Focus", -120, 120), upcoming("Next", -5, 40)).menuBarEvent?.title == "Next")
 }
 
@@ -111,9 +112,19 @@ private func allDay(_ title: String, _ start: String, _ end: String) throws -> U
     #expect(try upcoming("Sync", 12, 42)?.menuBarText(at: now) == "Sync · in 12 min")
     #expect(try upcoming("Sync", 60, 90)?.menuBarText(at: now) == "Sync · \(time(60))")
     #expect(try upcoming("Sync", 0, 30)?.menuBarText(at: now) == "Sync · until \(time(30))")
-    #expect(try upcoming("Sync", 0, 30)?.detail(at: now) == "Until \(time(30)) · 30 min left")
-    #expect(try upcoming("Sync", 0, 90)?.detail(at: now) == "Until \(time(90))")
-    #expect(try upcoming("Sync", 12, 42)?.detail(at: now).hasSuffix(" · in 12 min") == true)
+    #expect(try upcoming("Sync", 12, 42)?.menuBarText(at: now, showsTitle: false) == "In 12 min")
+    #expect(try upcoming("Sync", 60, 90)?.menuBarText(at: now, showsTitle: false) == time(60))
+    #expect(try upcoming("Sync", 0, 30)?.menuBarText(at: now, showsTitle: false) == "Until \(time(30))")
+    // Cards always have the full range, with a note within an hour of the start or the end.
+    func note(_ start: Double, _ end: Double) throws -> String? {
+        let parts = try upcoming("Sync", start, end)!.detail(at: now).components(separatedBy: " · ")
+        #expect(parts[0].contains("–"))
+        return parts.count > 1 ? parts[1] : nil
+    }
+    #expect(try note(-30, 18) == "18 min left")
+    #expect(try note(-30, 60) == nil)
+    #expect(try note(12, 42) == "in 12 min")
+    #expect(try note(60, 90) == nil)
     #expect(try upcoming("Quarterly planning with the whole team", 60, 90)?.menuBarText(at: now)
         == "Quarterly planning with… · \(time(60))")
 }
@@ -130,7 +141,7 @@ private func allDay(_ title: String, _ start: String, _ end: String) throws -> U
     #expect(try joinURL(#""description":"https://support.zoom.us/hc/en-us""#) == nil)
 }
 
-@Test func asksForAWeekOfEvents() async throws {
+@Test func asksForSeparateRepeats() async throws {
     let sync = CalendarSync { request in
         let query = URLComponents(url: request.url!, resolvingAgainstBaseURL: false)!.queryItems!
         #expect(query.contains(URLQueryItem(name: "singleEvents", value: "true")))

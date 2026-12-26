@@ -30,7 +30,7 @@ extension UpcomingEvent {
     @MainActor
     func open(in app: CalendarApp) {
         let url = switch app {
-        case .google: event.googleCalendarURL(account: account)
+        case .google: event.googleCalendarURL(account: account, calendarID: calendarID)
         case .notion: NotionCalendarLink(event: event).map { NotionCalendarLink.isAppHidden ? $0.urlWhenHidden : $0.url }
         }
         if let url { NSWorkspace.shared.open(url) }
@@ -57,11 +57,6 @@ struct EventCard: View {
                 .lineLimit(1)
                 Spacer(minLength: 0)
                 if joinURL != nil { joinLabel.hidden() }
-                Image(systemName: "arrow.up.right")
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(.tertiary)
-                    .frame(width: Self.arrowWidth)
-                    .accessibilityHidden(true)
             }
             .padding(Self.padding)
         }
@@ -74,7 +69,7 @@ struct EventCard: View {
                     .buttonStyle(HoverButtonStyle(shape: AnyShape(.capsule)))
                     .help("Join Video Call")
                     .accessibilityLabel("Join \(event.title)")
-                    .padding(.trailing, Self.padding + Self.arrowWidth + 10)
+                    .padding(.trailing, Self.padding)
             }
         }
         .glassEffect(
@@ -83,7 +78,6 @@ struct EventCard: View {
     }
 
     private static let padding: CGFloat = 10
-    private static let arrowWidth: CGFloat = 12
 
     private var color: Color { Color(calendarOf: event) }
 
@@ -93,10 +87,10 @@ struct EventCard: View {
         if event.isJoinable(at: now) {
             Text("Join")
                 .fontWeight(.medium)
-                .foregroundStyle(.white)
+                .foregroundStyle(event.color.map(Color.isPale(hex:)) == true ? .black : .white)
                 .padding(.horizontal, 12)
                 .frame(height: 26)
-                .background(.tint, in: .capsule)
+                .background(color, in: .capsule)
         } else {
             Image(systemName: "video.fill")
                 .font(.system(size: 11))
@@ -160,4 +154,10 @@ struct FlowLayout: Layout {
 
 private extension Color {
     init(calendarOf event: UpcomingEvent) { self = event.color.flatMap(Color.init(hex:)) ?? .accentColor }
+
+    /// White text would be hard to read on it.
+    static func isPale(hex: String) -> Bool {
+        guard let color = Color(hex: hex)?.resolve(in: EnvironmentValues()) else { return false }
+        return 0.2126 * color.linearRed + 0.7152 * color.linearGreen + 0.0722 * color.linearBlue > 0.37
+    }
 }

@@ -5,6 +5,7 @@ public struct UpcomingEvent: Equatable, Sendable, Identifiable {
     public var event: GoogleEvent
     /// The email address of the account it is on.
     public var account: String
+    public var calendarID: String
     public var start: Date
     public var end: Date
     /// Whether it takes whole days, even if it has times.
@@ -13,11 +14,12 @@ public struct UpcomingEvent: Equatable, Sendable, Identifiable {
     public var color: String?
 
     /// Leaves out canceled and declined events, which calendar apps hide.
-    public init?(_ event: GoogleEvent, account: String, color: String?, emails: Set<String>) {
+    public init?(_ event: GoogleEvent, account: String, calendarID: String, color: String?, emails: Set<String>) {
         guard let start = event.start?.date, let end = event.end?.date, end > start,
               !event.isCancelled, event.eventType != "workingLocation", !event.isDeclined(by: emails) else { return nil }
         self.event = event
         self.account = account
+        self.calendarID = calendarID
         self.start = start
         self.end = end
         isAllDay = event.start?.isAllDay == true || end.timeIntervalSince(start) >= 86_400
@@ -32,27 +34,29 @@ public struct UpcomingEvent: Equatable, Sendable, Identifiable {
     public func isHappening(at now: Date) -> Bool { start <= now && end > now }
 
     /// It is happening or about to, so this is the time to join.
-    public func isJoinable(at now: Date) -> Bool { start.timeIntervalSince(now) <= 600 && end > now }
+    public func isJoinable(at now: Date) -> Bool { start.timeIntervalSince(now) <= 300 && end > now }
 
     /// When it is, for its card.
     public func detail(at now: Date) -> String {
-        if isHappening(at: now) {
-            let left = Self.minutes(from: now, to: end).map { " · \($0) min left" }
-            return "Until \(Self.time(end))" + (left ?? "")
-        }
         let formatter = DateIntervalFormatter()
         formatter.dateTemplate = "jmm"
         let range = Calendar.current.isDate(start, inSameDayAs: end)
             ? formatter.string(from: start, to: end) : "\(Self.time(start)) – \(Self.time(end))"
-        return range + (Self.minutes(from: now, to: start).map { " · in \($0) min" } ?? "")
+        let note = isHappening(at: now)
+            ? Self.minutes(from: now, to: end).map { "\($0) min left" }
+            : Self.minutes(from: now, to: start).map { "in \($0) min" }
+        return [range, note].compactMap { $0 }.joined(separator: " · ")
     }
 
     /// Short enough to leave room for other apps. macOS hides menu bar items that don't fit.
-    public func menuBarText(at now: Date) -> String {
+    public func menuBarText(at now: Date, showsTitle: Bool = true) -> String {
+        let time = isHappening(at: now)
+            ? "until \(Self.time(end))"
+            : Self.minutes(from: now, to: start).map { "in \($0) min" } ?? Self.time(start)
+        if !showsTitle { return time.prefix(1).uppercased() + time.dropFirst() }
         let limit = 24
         let name = title.count > limit ? title.prefix(limit - 1).trimmingCharacters(in: .whitespaces) + "…" : title
-        if isHappening(at: now) { return "\(name) · until \(Self.time(end))" }
-        return "\(name) · " + (Self.minutes(from: now, to: start).map { "in \($0) min" } ?? Self.time(start))
+        return "\(name) · \(time)"
     }
 
     private static func time(_ date: Date) -> String { date.formatted(date: .omitted, time: .shortened) }
@@ -64,15 +68,15 @@ public struct UpcomingEvent: Equatable, Sendable, Identifiable {
     }
 }
 
-/// What is left of today, or else the next day with events that have a set time.
+/// What is left of today, and tomorrow once no event with a set time is left today.
 public struct Agenda: Equatable, Sendable {
     public var now: Date
     /// All-day events today.
     public var allDay: [UpcomingEvent]
-    /// The day `events` are on.
-    public var day: Date
-    /// All-day events on `day`, when it isn't today.
-    public var allDayLater: [UpcomingEvent]
+    /// Whether `events` are today or tomorrow.
+    public var isToday: Bool
+    /// Empty while `events` are today.
+    public var allDayTomorrow: [UpcomingEvent]
     public var events: [UpcomingEvent]
     /// Events that didn't fit in `events`.
     public var more: [UpcomingEvent]
@@ -82,38 +86,23 @@ public struct Agenda: Equatable, Sendable {
         self.now = now
         let calendar = Calendar.current
         let today = calendar.startOfDay(for: now)
-        // A week, so that the name of a weekday always means one day.
-        let end = calendar.date(byAdding: .day, value: 7, to: today) ?? .distantFuture
+        let tomorrow = calendar.date(byAdding: .day, value: 1, to: today) ?? .distantFuture
+        let end = calendar.date(byAdding: .day, value: 2, to: today) ?? .distantFuture
         var ids: Set<String> = []
         let upcoming = events
             .filter { $0.end > now && $0.start < end && ids.insert($0.id).inserted }
             .sorted { ($0.start, $0.end, $0.title, $0.id) < ($1.start, $1.end, $1.title, $1.id) }
-        func allDay(on day: Date) -> [UpcomingEvent] {
-            let nextDay = calendar.date(byAdding: .day, value: 1, to: day) ?? .distantFuture
-            return upcoming.filter { $0.isAllDay && $0.start < nextDay && $0.end > day }
-        }
-        self.allDay = allDay(on: today)
-
         let timed = upcoming.filter { !$0.isAllDay }
-        let day = timed.first.map { max(today, calendar.startOfDay(for: $0.start)) } ?? today
-        let onDay = timed.filter { max(today, calendar.startOfDay(for: $0.start)) == day }
+        let timedToday = timed.filter { $0.start < tomorrow }
+        isToday = !timedToday.isEmpty
+        allDay = upcoming.filter { $0.isAllDay && $0.start < tomorrow }
+        allDayTomorrow = isToday ? [] : upcoming.filter { $0.isAllDay && $0.end > tomorrow }
+
+        let shown = isToday ? timedToday : timed
         // A single one takes no more space than saying that there is one more.
-        let count = onDay.count == limit + 1 ? limit + 1 : limit
-        self.day = day
-        allDayLater = day == today ? [] : allDay(on: day)
-        self.events = Array(onDay.prefix(count))
-        more = Array(onDay.dropFirst(count))
-    }
-
-    public var isToday: Bool { Calendar.current.isDate(day, inSameDayAs: now) }
-
-    public var dayTitle: String {
-        let calendar = Calendar.current
-        if isToday { return "Today" }
-        if let tomorrow = calendar.date(byAdding: .day, value: 1, to: now), calendar.isDate(day, inSameDayAs: tomorrow) {
-            return "Tomorrow"
-        }
-        return day.formatted(.dateTime.weekday(.wide))
+        let count = shown.count == limit + 1 ? limit + 1 : limit
+        self.events = Array(shown.prefix(count))
+        more = Array(shown.dropFirst(count))
     }
 
     /// The event you are in, or else the next one today.

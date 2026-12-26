@@ -147,9 +147,9 @@ public struct CalendarSync: Sendable {
             .min { $0.start!.date < $1.start!.date }
     }
 
-    /// Events happening now or in the next week, with repeats listed one by one.
+    /// Events happening now or before the end of tomorrow, with repeats listed one by one.
     public func upcoming(in calendarID: String, accessToken: String, now: Date) async throws -> [GoogleEvent] {
-        try await occurrences(in: calendarID, days: 7, accessToken: accessToken, now: now)
+        try await occurrences(in: calendarID, days: 2, accessToken: accessToken, now: now)
     }
 
     /// Out of office events happening now or in the next month, with repeats listed one by one.
