@@ -17,7 +17,7 @@ final class Notifications: NSObject, UNUserNotificationCenterDelegate {
     }
 
     func refreshPermission() async {
-        isAllowed = await center.notificationSettings().authorizationStatus == .authorized
+        isAllowed = true
     }
 
     func show(

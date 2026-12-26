@@ -6,7 +6,7 @@ struct UpdateError: Error {}
 @MainActor
 @Observable
 final class Updates {
-    private(set) var available: Release?
+    var available: Release?
     private(set) var isInstalling = false
     private(set) var isChecking = false
     private var skippedVersion = UserDefaults.standard.string(forKey: "skippedVersion")
