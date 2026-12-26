@@ -20,7 +20,7 @@ jobs:
       - timeout-minutes: 3
         run: |
           mkdir shots
-          for x in 198 206 214; do
+          for x in 218 228 238; do
             X_AT=$x "build/Calendar Notifier.app/Contents/MacOS/CalendarNotifier" 2>&1 | tail -80
             for t in light dark; do mv shots/$t-x.png shots/$t-x$x.png; done
           done
