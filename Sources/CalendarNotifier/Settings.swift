@@ -17,7 +17,6 @@ final class Settings {
     var showsEventName = isOn("showsEventName") {
         didSet { UserDefaults.standard.set(showsEventName, forKey: "showsEventName") }
     }
-    var showsBusy = isOn("showsBusy") { didSet { UserDefaults.standard.set(showsBusy, forKey: "showsBusy") } }
 
     /// On until it is turned off.
     private static func isOn(_ key: String) -> Bool { UserDefaults.standard.object(forKey: key) as? Bool ?? true }

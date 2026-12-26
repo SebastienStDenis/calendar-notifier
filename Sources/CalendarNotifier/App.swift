@@ -17,7 +17,7 @@ struct CalendarNotifierApp: App {
                 MenuBarIcon(
                     needsAction: !delegate.notifications.isAllowed || delegate.accounts.needSignIn
                         || delegate.gitHub.needsSignIn || delegate.updates.isUnseen,
-                    isBusy: delegate.settings.showsBusy && delegate.gitHub.isBusy)
+                    isBusy: delegate.gitHub.isBusy)
                 if delegate.settings.showsEvent, let event = Agenda(delegate.accounts.upcomingEvents, now: now).menuBarEvent {
                     // The menu bar ignores the spacing of the stack.
                     Text(" " + event.menuBarText(at: now, showsTitle: delegate.settings.showsEventName))
@@ -33,7 +33,8 @@ private struct MenuBarIcon: View {
     let isBusy: Bool
 
     var body: some View {
-        Image(nsImage: needsAction || isBusy ? Self.marked(needsAction: needsAction, isBusy: isBusy) : Self.plain)
+        // Only one dot fits, and the red one asks you to do something.
+        Image(nsImage: needsAction ? Self.needsActionIcon : isBusy ? Self.busyIcon : Self.plain)
             .accessibilityLabel(
                 "Calendar Notifier" + (needsAction ? ", needs your attention" : "") + (isBusy ? ", busy on GitHub" : ""))
     }
@@ -45,21 +46,18 @@ private struct MenuBarIcon: View {
         return icon
     }()
 
-    /// The door is part of the image because the menu bar ignores the size of text.
-    private static func marked(needsAction: Bool, isBusy: Bool) -> NSImage {
-        let door = NSAttributedString(string: "🚪", attributes: [.font: NSFont.systemFont(ofSize: 12.5)])
-        let doorX = plain.size.width - 1
-        // Leaves out the empty space on the right of the emoji, so that both sides have the same margin.
-        let size = NSSize(width: isBusy ? doorX + door.size().width - 3 : plain.size.width, height: plain.size.height)
-        return NSImage(size: size, flipped: false) { rect in
-            plain.draw(in: NSRect(origin: .zero, size: plain.size))
+    private static let needsActionIcon = withDot(.systemRed)
+
+    /// The brown of the door emoji in the GitHub status.
+    private static let busyIcon = withDot(NSColor(srgbRed: 0x95 / 255, green: 0x59 / 255, blue: 0x39 / 255, alpha: 1))
+
+    private static func withDot(_ color: NSColor) -> NSImage {
+        NSImage(size: plain.size, flipped: false) { rect in
+            plain.draw(in: rect)
             NSColor.labelColor.set()
             rect.fill(using: .sourceIn)
-            if needsAction {
-                NSColor.systemRed.setFill()
-                NSBezierPath(ovalIn: NSRect(x: 10.5, y: 1.5, width: 6, height: 6)).fill()
-            }
-            if isBusy { door.draw(at: NSPoint(x: doorX, y: (rect.height - door.size().height) / 2)) }
+            color.setFill()
+            NSBezierPath(ovalIn: NSRect(x: 10.5, y: 1.5, width: 6, height: 6)).fill()
             return true
         }
     }

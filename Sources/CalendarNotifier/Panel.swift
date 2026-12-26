@@ -127,9 +127,6 @@ struct Panel: View {
                     "Include Event Names",
                     isOn: Binding(get: { settings.showsEventName }, set: { settings.showsEventName = $0 }))
                     .disabled(!settings.showsEvent)
-                Toggle(
-                    "Show GitHub Busy Status",
-                    isOn: Binding(get: { settings.showsBusy }, set: { settings.showsBusy = $0 }))
             }
             Toggle("Open at Login", isOn: Binding(get: { settings.opensAtLogin }, set: { setOpensAtLogin($0) }))
             Divider()
@@ -715,9 +712,12 @@ struct HoverButtonStyle: ButtonStyle {
     var shape = AnyShape(.rect(cornerRadius: 10))
     var highlight = Color.primary
     var highlightsOnHover = true
+    var hoverOpacity = 0.09
 
     func makeBody(configuration: Configuration) -> some View {
-        HoverLabel(configuration: configuration, shape: shape, highlight: highlight, highlightsOnHover: highlightsOnHover)
+        HoverLabel(
+            configuration: configuration, shape: shape, highlight: highlight, highlightsOnHover: highlightsOnHover,
+            hoverOpacity: hoverOpacity)
     }
 }
 
@@ -726,13 +726,14 @@ private struct HoverLabel: View {
     let shape: AnyShape
     let highlight: Color
     let highlightsOnHover: Bool
+    let hoverOpacity: Double
     private let isHovered = State(initialValue: false)
 
     var body: some View {
         let isActive = isHovered.wrappedValue && highlightsOnHover || configuration.isPressed
         configuration.label
             .foregroundStyle(.primary)
-            .overlay { shape.fill(highlight.opacity(configuration.isPressed ? 0.18 : isActive ? 0.09 : 0)) }
+            .overlay { shape.fill(highlight.opacity(configuration.isPressed ? hoverOpacity + 0.09 : isActive ? hoverOpacity : 0)) }
             .contentShape(shape)
             .onHover { isHovered.wrappedValue = $0 }
             .onDisappear { isHovered.wrappedValue = false }
