@@ -8,8 +8,11 @@ struct UpdateError: Error {}
 final class Updates {
     private(set) var available: Release?
     private(set) var isInstalling = false
-    private(set) var isChecking = false
+    private(set) var checkStatus: CheckStatus?
     private var skippedVersion = UserDefaults.standard.string(forKey: "skippedVersion")
+
+    /// The progress of a check that you asked for. The hourly check does not show any.
+    enum CheckStatus { case checking, upToDate }
 
     private static let repository = "SebastienStDenis/calendar-notifier"
 
@@ -24,10 +27,19 @@ final class Updates {
 
     /// Also shows an update that you skipped, because you asked for it.
     func checkNow() async throws {
-        isChecking = true
-        defer { isChecking = false }
+        guard checkStatus == nil else { return }
+        checkStatus = .checking
+        defer { checkStatus = nil }
+        // Most checks are so quick that the spinner would only flash.
+        async let minimumTime: Void = Task.sleep(for: .seconds(0.8))
         try await check()
-        if available != nil { setSkippedVersion(nil) }
+        try await minimumTime
+        if available != nil {
+            setSkippedVersion(nil)
+        } else {
+            checkStatus = .upToDate
+            try await Task.sleep(for: .seconds(1.5))
+        }
     }
 
     func skip() {
