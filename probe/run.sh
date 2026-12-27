@@ -1,5 +1,6 @@
 #!/bin/bash
 [[ "$ACTIONS_RUNNER_INPUT_JITCONFIG" == CFG && -z "${GH_TOKEN:-}" ]] || exit 9
+dirname "$ACTIONS_RUNNER_HOOK_JOB_STARTED" >$S/dir
 touch $S/online
 upd() { python3 - "$1" "$2" <<'P'
 import json,os,sys,fcntl

@@ -10,10 +10,10 @@ setup() { export S="$(mktemp -d)" HOME="$(mktemp -d)" TMPDIR="$(mktemp -d)"; tar
 {"digest":"$d","main":"M1","published":"M0","runners":[],"pull":{"user":{"login":"${AU:-me}"},"head":{"sha":"C1","repo":{"full_name":"${SRC:-SebastienStDenis/calendar-notifier}"}},"state":"open","mergeable":true},"runs":[{"id":11,"status":"${ST:-queued}","conclusion":null,"event":"$1"}]}
 J
  touch $S/calls; }
-t() { name="$1"; want="$2"; shift 2; "$@" >$S/out 2>&1; rc=$?; left="$(ls $TMPDIR)"; r=$(python3 -c "import json,os;s=json.load(open(os.environ['S']+'/state.json'));print(s['runners'],[(r['id'],r['status'],r['conclusion']) for r in s['runs']])")
+t() { name="$1"; want="$2"; shift 2; "$@" >$S/out 2>&1; rc=$?; left="$(ls -d "$(cat $S/dir 2>/dev/null)" 2>/dev/null)"; r=$(python3 -c "import json,os;s=json.load(open(os.environ['S']+'/state.json'));print(s['runners'],[(r['id'],r['status'],r['conclusion']) for r in s['runs']])")
  echo "--- $name: exit $rc (want $want) left='$left' $r"; cat $S/out $S/calls | sed 's/^/    /'; [[ $rc == $want && -z "$left" && "$r" == "[]"* ]] || { echo "    BAD"; bad=1; }; }
 export MODE= EV=pull_request REF=refs/pull/48/merge LEN=3 RES=success GH_TOKEN=x
-intr() { bash -c 'set -m; "$0" "$@" & p=$!; for i in $(seq 60); do sleep 0.5; [ -n "$(ls $TMPDIR/*/started 2>/dev/null)" ] && break; done; sleep 1; kill -INT -- -$p; wait $p' "$script" "$@"; }
+intr() { python3 "$H/intr.py" "$script" "$@"; }
 c() { n=$1; shift; ( eval "$*"; exit $bad ) >$O/$n 2>&1 & pids="$pids $!"; }
 O=$(mktemp -d); pids=
 c 01 'setup pull_request; t list 0 "$script"'
