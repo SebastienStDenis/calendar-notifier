@@ -15,7 +15,7 @@ struct CalendarNotifierApp: App {
             let now = delegate.clock.now
             HStack {
                 MenuBarIcon(
-                    needsAction: delegate.notifications.isOffUnseen || delegate.accounts.needSignIn
+                    needsAction: delegate.notifications.isOffUndismissed || delegate.accounts.needSignIn
                         || delegate.gitHub.needsSignIn || delegate.updates.isUnseen,
                     hasWarning: delegate.gitHub.hasUnseenRestriction, isBusy: delegate.gitHub.isBusy)
                 if delegate.settings.showsEvent, let event = Agenda(delegate.accounts.upcomingEvents, now: now).menuBarEvent {

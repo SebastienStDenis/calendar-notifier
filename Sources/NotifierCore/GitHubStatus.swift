@@ -30,7 +30,7 @@ public enum GitHubError: ExplainedError {
         switch self {
         case .tokenRejected: return "GitHub did not accept the sign-in. Sign in to GitHub again."
         case .statusRestricted:
-            return "Your status is scoped to an organization that the app can't access."
+            return "Your GitHub status is scoped to an organization that the app can't access."
         case .failed: return nil
         }
     }
