@@ -80,24 +80,21 @@ struct Panel: View {
     }
 
     private func title(_ announcement: Updates.Announcement?) -> some View {
-        ZStack(alignment: .leading) {
+        let leave = Animation.easeOut(duration: reduceMotion ? 0.15 : 0.1)
+        // Starts when the other text is nearly gone, because two texts on top of each other look like a jump.
+        let arrive = Animation.easeOut(duration: reduceMotion ? 0.15 : 0.24).delay(0.08)
+        return ZStack(alignment: .leading) {
             titleButton
                 .opacity(announcement == nil ? 1 : 0)
-                .animation(reduceMotion ? nil : announcement == nil ? Self.titleFadeIn : Self.titleFadeOut, value: announcement)
+                .animation(announcement == nil ? arrive : leave, value: announcement)
                 .allowsHitTesting(announcement == nil)
                 .accessibilityHidden(announcement != nil)
             if let announcement {
-                announcementLabel(announcement).transition(reduceMotion ? .identity : Self.announcementFade)
+                announcementLabel(announcement).transition(reduceMotion ? .opacity : AnyTransition(SlideFromRight()))
             }
         }
-        .animation(reduceMotion ? nil : Self.titleFadeOut, value: announcement)
+        .animation(announcement == nil ? leave : arrive, value: announcement)
     }
-
-    /// One text is almost gone before the other one shows. Two texts on top of each other would look like a jump.
-    private static let titleFadeOut = Animation.easeInOut(duration: 0.25)
-    private static let titleFadeIn = Animation.easeInOut(duration: 0.4).delay(0.2)
-    private static let announcementFade = AnyTransition.asymmetric(
-        insertion: .opacity.animation(titleFadeIn), removal: .opacity.animation(titleFadeOut))
 
     private var titleButton: some View {
         Button(action: refresh) {
@@ -1015,7 +1012,9 @@ private struct SweepingText: View {
     /// Lets the band leave the text before it stops.
     static func finishSweep(since start: Date) async {
         let elapsed = max(0, Date.now.timeIntervalSince(start))
-        try? await Task.sleep(for: .seconds(duration - elapsed.truncatingRemainder(dividingBy: duration)))
+        // Waking up late would show the start of another sweep.
+        try? await Task.sleep(
+            for: .seconds(duration - elapsed.truncatingRemainder(dividingBy: duration)), tolerance: .zero)
     }
 
     var body: some View {
@@ -1037,6 +1036,24 @@ private struct SweepingText: View {
         guard let start, !reduceMotion else { return first }
         let progress = (max(0, date.timeIntervalSince(start)) / Self.duration).truncatingRemainder(dividingBy: 1)
         return first + (1 - 2 * first) * progress
+    }
+}
+
+/// Fades in an announcement as it moves a little to the left, which uncovers its check mark. Leaves the same way.
+private struct SlideFromRight: Transition {
+    func body(content: Content, phase: TransitionPhase) -> some View {
+        content
+            .mask {
+                HStack(spacing: 0) {
+                    // As wide as the check mark, with room for the ends of its line.
+                    Rectangle().frame(width: 16).scaleEffect(x: phase.isIdentity ? 1 : 0, anchor: .leading)
+                    Rectangle()
+                }
+                .padding(.horizontal, -2)
+                .padding(.vertical, -6)
+            }
+            .opacity(phase.isIdentity ? 1 : 0)
+            .offset(x: phase.isIdentity ? 0 : 10)
     }
 }
 
