@@ -9,6 +9,8 @@ final class Updates {
     private(set) var available: Release?
     private(set) var installStatus: InstallStatus?
     private(set) var checkStatus: CheckStatus?
+    /// The version to announce after an update, for as long as the announcement shows.
+    private(set) var announcedVersion: String?
     private var skippedVersion = UserDefaults.standard.string(forKey: "skippedVersion")
 
     /// The progress of a check that you asked for. The hourly check does not show any.
@@ -19,13 +21,29 @@ final class Updates {
         case restarting = "Restarting"
     }
 
+    private static let updatedVersionKey = "updatedVersion"
     private static let repository = "SebastienStDenis/calendar-notifier"
 
     /// There is an update that you did not skip.
     var isUnseen: Bool { available != nil && available?.version != skippedVersion }
 
+    private static var installedVersion: String? {
+        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
+    }
+
+    /// Shows once after each update. Stops early when the task is cancelled.
+    func announceUpdate() async {
+        guard let version = UserDefaults.standard.string(forKey: Self.updatedVersionKey), version == Self.installedVersion,
+              // Lets the window open first, so that the fade is visible.
+              (try? await Task.sleep(for: .seconds(0.3))) != nil else { return }
+        UserDefaults.standard.removeObject(forKey: Self.updatedVersionKey)
+        announcedVersion = version
+        try? await Task.sleep(for: .seconds(3))
+        announcedVersion = nil
+    }
+
     func check() async throws {
-        guard let installed = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String,
+        guard let installed = Self.installedVersion,
               let latest = try await Release.latest(in: Self.repository, transport: Accounts.transport) else { throw UpdateError() }
         available = latest.isNewer(than: installed) ? latest : nil
     }
@@ -75,6 +93,7 @@ final class Updates {
         installStatus = .restarting
         // Leaves time to read why the app is about to disappear.
         try await Task.sleep(for: .seconds(1.5))
+        UserDefaults.standard.set(available.version, forKey: Self.updatedVersionKey)
         try relaunch(installed)
     }
 
