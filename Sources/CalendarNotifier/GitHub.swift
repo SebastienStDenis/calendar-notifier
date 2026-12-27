@@ -104,7 +104,16 @@ final class GitHub {
         } catch where task.isCancelled { return }
         updateLookups()
         await loadAccountName()
-        await checkCalendarsAndSync()
+        await accounts.checkAll()
+        do { try await followCalendar() } catch GitHubError.statusRestricted {
+            markBlockSeen()
+            showAccessProblem()
+        } catch {}
+    }
+
+    func showAccessProblem() {
+        guard let accessProblem else { return }
+        showAlert("Calendar Notifier could not access your GitHub status", accessProblem)
     }
 
     func loadAccountName() async {
@@ -156,9 +165,11 @@ final class GitHub {
         }
     }
 
-    func sync() async {
+    func sync() async { try? await followCalendar() }
+
+    private func followCalendar() async throws {
         if let end = status?.end, end <= .now { status = nil }
-        try? await run { [self] client in
+        try await run { [self] client in
             var isClearing = false
             do {
                 let current = try await readStatus(client)
@@ -181,11 +192,6 @@ final class GitHub {
                 throw GitHubError.statusRestricted
             }
         }
-    }
-
-    private func checkCalendarsAndSync() async {
-        await accounts.checkAll()
-        await sync()
     }
 
     /// Shows you as not busy when the status can't be read.

@@ -444,7 +444,7 @@ struct Panel: View {
         accountEntry(
             Self.gitHubID, name: gitHub.accountName ?? "GitHub", icon: Self.gitHubIcon, iconLabel: "GitHub",
             needsSignIn: gitHub.needsSignIn, hasProblem: gitHub.accessProblem != nil,
-            signIn: connectGitHub, showProblem: showGitHubProblem, remove: disconnectGitHub
+            signIn: connectGitHub, showProblem: gitHub.showAccessProblem, remove: disconnectGitHub
         ) {
             CheckRow(name: "Sync Busy Status From Calendar OOO", isOn: gitHub.isSyncOn, toggle: toggleGitHubSync)
             statusLine(gitHub.problem ?? lastChecked(gitHub.lastChecked))
@@ -619,11 +619,6 @@ struct Panel: View {
 
     private func connectGitHub() {
         attempt("Could not connect to GitHub") { try await gitHub.connect() }
-    }
-
-    private func showGitHubProblem() {
-        guard let problem = gitHub.accessProblem else { return }
-        showAlert("Calendar Notifier could not access your GitHub status", problem)
     }
 
     private func openGitHub(copying code: String) {
