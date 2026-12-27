@@ -828,7 +828,6 @@ struct Panel: View {
             await sweepTitle {
                 async let updateCheck: Void = updates.check()
                 clock.refresh()
-                settings.refreshOpensAtLogin()
                 await notifications.refreshPermission()
                 await accounts.checkAll()
                 // Comes after the calendars, which tell whether you are out of office.
@@ -857,9 +856,7 @@ struct Panel: View {
 
     /// The title shows the progress and the result, and the header shows the update if there is one.
     private func checkForUpdate() {
-        Task {
-            // The sweep would start unseen while the menu is still closing.
-            try? await Task.sleep(for: .seconds(0.25))
+        Task.immediate {
             do {
                 try await sweepTitle { try await updates.checkNow() }
                 await updates.announceUpToDate()
@@ -990,20 +987,22 @@ private struct Checkmark: Shape {
     }
 }
 
-/// Text with a faded band that moves across it from left to right, again and again from the start date on.
-/// Each sweep starts and ends with the band outside the text, so that the color never jumps.
+/// Text that fades and comes back from left to right, again and again from the start date on.
+/// Each sweep starts and ends with the band just outside the text, so that it shows at once and the color never jumps.
 private struct SweepingText: View {
     let text: String
     let start: Date?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private static let duration = 1.4
-    /// As a part of the width of the text.
-    private static let bandWidth = 0.9
-    /// The curve of a cosine, because a straight fade would show an edge in the middle of the band.
-    private static let band = Gradient(stops: stride(from: 0, through: 1, by: 0.125).map { position in
-        let fade = (1 - cos(2 * .pi * position)) / 2
-        return Gradient.Stop(color: .primary.opacity(1 - 0.7 * fade), location: position)
+    private static let duration = 1.1
+    /// Widths are parts of the width of the text. A narrow band would look like a spot that passes over it.
+    private static let bandWidth = 1.6
+    private static let edgeWidth = 0.5
+    /// Even in the middle, with soft edges.
+    private static let band = Gradient(stops: stride(from: 0, through: 1, by: 0.0625).map { position in
+        let depth = min(1, min(position, 1 - position) * bandWidth / edgeWidth)
+        let fade = depth * depth * (3 - 2 * depth)
+        return Gradient.Stop(color: .primary.opacity(1 - 0.55 * fade), location: position)
     })
 
     /// Lets the band leave the text before it stops.
@@ -1027,8 +1026,7 @@ private struct SweepingText: View {
     }
 
     private func bandCenter(at date: Date) -> Double {
-        // The band is a bit further out than it needs to be, because a sweep can end a few frames late.
-        let first = -Self.bandWidth / 2 - 0.15
+        let first = -Self.bandWidth / 2
         guard let start, !reduceMotion else { return first }
         let progress = (max(0, date.timeIntervalSince(start)) / Self.duration).truncatingRemainder(dividingBy: 1)
         return first + (1 - 2 * first) * progress
