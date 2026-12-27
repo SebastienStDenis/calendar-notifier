@@ -3,24 +3,162 @@
 #
 # The repo is public, so the runner takes a single job, chosen by a random label that is only published once the
 # runner is already waiting for it, and refuses any job other than the one asked for.
+#
+# It says which tools are missing, and only downloads GitHub's runner after asking.
 set -euo pipefail
 
 repo="SebastienStDenis/calendar-notifier"
 api="repos/$repo"
-cache="$HOME/Library/Caches/calendar-notifier-runner"
+folder="$HOME/Library/Caches/calendar-notifier-runner"
+xcode_needed=27
 
 target="${1:-}"
 label="my-mac-$(uuidgen | tr -d - | tr '[:upper:]' '[:lower:]')"
 dir=""
 runner_id=""
 runner_pid=""
+poller_pid=""
+download_pid=""
 run_id=""
 requested=""
 finished=""
 replaced="" # GitHub's own run, which gets the job back if this Mac doesn't finish it.
 
+# How it looks. Without a terminal or colors, it only prints plain lines.
+live="" bold="" dim="" green="" red="" plain=""
+if [[ -t 1 && -z "${NO_COLOR:-}" && "${TERM:-dumb}" != dumb ]]; then
+  live=1 bold=$'\033[1m' dim=$'\033[2m' green=$'\033[32m' red=$'\033[31m' plain=$'\033[0m'
+fi
+if [[ "$(locale charmap 2>/dev/null)" == UTF-8 ]]; then
+  yes="✓" no="✗" none="–" full="━" empty="─" more="…" spinner=(⠋ ⠙ ⠹ ⠸ ⠼ ⠴ ⠦ ⠧ ⠇ ⠏)
+else
+  yes="+" no="x" none="-" full="#" empty="." more="..." spinner=("|" "/" "-" "\\")
+fi
+yes="$green$yes$plain" no="$red$no$plain" none="$dim$none$plain"
+
+phase=""       # What is happening now, shown next to the spinner.
+progress=""    # A progress bar shown below it.
+frame=0
+drawn=0        # How many lines the live view takes up.
+columns=80
+steps=""       # The job's steps, one per line: status, conclusion, start, end and name.
+steps_said=0
+job_started="" # In $SECONDS.
+last_time=""   # How long the job took last time, in seconds.
+clock=$(($(date +%s) - SECONDS))
+
+resize() {
+  columns="$(tput cols 2>/dev/null || echo 80)"
+}
+
+fit() { # text, width
+  if ((${#1} > $2)); then
+    printf '%s' "${1:0:$2 - ${#more}}$more"
+  else
+    printf '%s' "$1"
+  fi
+}
+
+duration() {
+  local seconds=$(($1 > 0 ? $1 : 0))
+  if ((seconds < 60)); then
+    printf '%ds' "$seconds"
+  else
+    printf '%dm %02ds' $((seconds / 60)) $((seconds % 60))
+  fi
+}
+
+step_line() { # status, conclusion, start, end, name
+  local mark=" " time=""
+  case "$1/$2" in
+    completed/success) mark="$yes" ;;
+    completed/failure) mark="$no" ;;
+    completed/*) mark="$none" ;;
+    in_progress/*) mark="${spinner[frame % ${#spinner[@]}]}" ;;
+  esac
+  if [[ "$1" == completed ]]; then
+    time="$(duration $(($4 - $3)))"
+  elif [[ "$1" == in_progress && "$3" != 0 ]]; then
+    time="$(duration $((clock + SECONDS - $3)))"
+  fi
+  printf '    %s %s  %s' "$mark" "$(fit "$5" $((columns - 18)))" "$dim$time$plain"
+}
+
+bar() { # done, total
+  local width=30 filled bar="" i
+  # Never full before it is done, since the total can be a guess.
+  filled=$(($1 * width / $2))
+  ((filled < width)) || filled=$((width - 1))
+  for ((i = 0; i < width; i++)); do
+    ((i != filled)) || bar+="$plain$dim"
+    if ((i < filled)); then bar+="$full"; else bar+="$empty"; fi
+  done
+  printf '%s' "$green$bar$plain"
+}
+
+job_progress() {
+  local elapsed=$((SECONDS - job_started))
+  if [[ -n "$last_time" ]]; then
+    printf '%s  %s' "$(bar "$elapsed" "$last_time")" "$(duration "$elapsed")$dim, last time took $(duration "$last_time")$plain"
+  else
+    duration "$elapsed"
+  fi
+}
+
+draw() {
+  local view line status conclusion start stop name count=1 end=$'\033[K\n'
+  view="  ${spinner[frame % ${#spinner[@]}]} $phase$end"
+  if [[ -n "$progress" ]]; then
+    view+="    $progress$end"
+    ((count += 1))
+  fi
+  if [[ -n "$job_started" ]]; then
+    while IFS='|' read -r status conclusion start stop name; do
+      [[ -n "$status" ]] || continue
+      line="$(step_line "$status" "$conclusion" "$start" "$stop" "$name")"
+      view+="$line$end"
+      ((count += 1))
+    done <<<"$steps"
+    view+="$end  $(job_progress)$end$end  $dim$(fit "Keep this Mac awake. Ctrl-C stops the job and gives it back to GitHub." $((columns - 3)))$plain$end"
+    ((count += 4))
+  fi
+  ((drawn == 0)) || printf '\033[%dA' "$drawn"
+  printf '%s\033[J' "$view"
+  drawn="$count"
+  ((frame += 1))
+}
+
+erase() {
+  ((drawn == 0)) || printf '\033[%dA\033[J' "$drawn"
+  drawn=0
+}
+
+# Prints above the live view.
+say() {
+  erase
+  printf '%s\n' "$*"
+}
+
+begin() {
+  phase="$1"
+  if [[ -n "$live" ]]; then draw; else echo "  $phase$more"; fi
+}
+
+pause() {
+  local end=$((SECONDS + $1))
+  if [[ -z "$live" || -z "$phase" ]]; then
+    sleep "$1"
+    return
+  fi
+  while ((SECONDS < end)); do
+    draw
+    sleep 0.1
+  done
+}
+
 fail() {
-  echo "$*" >&2
+  erase
+  echo "  $no $*" >&2
   exit 1
 }
 
@@ -32,7 +170,7 @@ wait_until_completed() {
   local i
   for ((i = 0; i < 30; i++)); do
     [[ "$(run_status "$1")" == completed ]] && return 0
-    sleep 2
+    pause 2
   done
   return 1
 }
@@ -47,7 +185,6 @@ find_run() {
   newest="$(newest_run 2>/dev/null || echo 0)"
   if [[ "$newest" != 0 && "$newest" != "$previous_run" ]]; then
     run_id="$newest"
-    echo "Follow it at https://github.com/$repo/actions/runs/$run_id"
   fi
 }
 
@@ -62,7 +199,7 @@ stop_runner() {
   kill -INT -- "-$runner_pid" 2>/dev/null || true
   for ((i = 0; i < 20; i++)); do
     kill -0 -- "-$runner_pid" 2>/dev/null || break
-    sleep 1
+    pause 1
   done
   kill -KILL -- "-$runner_pid" 2>/dev/null || true
 }
@@ -72,7 +209,19 @@ cleanup() {
   trap - EXIT
   trap '' INT TERM HUP
   set +e
-  [[ -n "$finished" || -z "$runner_id" ]] || echo "Stopping and cleaning up."
+  job_started=""
+  progress=""
+  if [[ -n "$download_pid" ]]; then
+    kill "$download_pid" 2>/dev/null
+    rm -f "$archive.part"
+  fi
+  [[ -z "$poller_pid" ]] || kill "$poller_pid" 2>/dev/null
+  if [[ -n "$finished" ]]; then
+    phase="Cleaning up"
+  elif [[ -n "$runner_id" ]]; then
+    erase
+    begin "Stopping the job and cleaning up"
+  fi
   stop_runner
   # GitHub has already removed the runner if it took a job.
   [[ -z "$runner_id" ]] || gh api --silent -X DELETE "$api/actions/runners/$runner_id" 2>/dev/null
@@ -87,22 +236,145 @@ cleanup() {
   # GitHub's run is only canceled once the new one exists.
   if [[ -n "$replaced" && -z "$finished" && -n "$run_id" ]]; then
     if [[ "$(current_commit 2>/dev/null)" != "$commit" ]]; then
-      echo "There is a newer commit, so GitHub's own run for it takes over."
+      say "  There is a newer commit, so GitHub's own run for it takes over."
     elif wait_until_completed "$replaced" && gh api --silent -X POST "$api/actions/runs/$replaced/rerun" 2>/dev/null; then
-      echo "Gave the job back to GitHub: https://github.com/$repo/actions/runs/$replaced"
+      say "  $yes Gave the job back to GitHub: https://github.com/$repo/actions/runs/$replaced"
     else
-      echo "Could not give the job back to GitHub. Re-run it at https://github.com/$repo/actions/runs/$replaced" >&2
+      erase
+      echo "  $no Could not give the job back to GitHub. Re-run it at https://github.com/$repo/actions/runs/$replaced" >&2
     fi
   fi
   [[ -z "$dir" ]] || rm -rf "$dir"
+  erase
+  [[ -z "$live" ]] || printf '\033[?25h'
   exit "$status"
 }
 
-check_mac() {
-  local version
-  [[ "$(uname -s)" == Darwin ]] || fail "This only runs on a Mac."
-  version="$(xcodebuild -version 2>/dev/null | awk '/^Xcode/ { print int($2) }')" || true
-  [[ "${version:-0}" -ge 27 ]] || fail "Install Xcode 27 or later and open it once. If it is installed, select it with: sudo xcode-select -s /Applications/Xcode.app"
+# The tools it needs, one line each.
+report=""
+missing=""
+runner_problem=""
+
+have() {
+  report+="  $yes $1"$'\n'
+}
+
+need() {
+  report+="  $no $1"$'\n'
+  missing=1
+}
+
+check_xcode() {
+  local version app
+  version="$(xcodebuild -version 2>/dev/null | awk '/^Xcode/ { print $2 }')" || true
+  if [[ "${version%%.*}" -ge "$xcode_needed" ]]; then
+    if xcodebuild -license check >/dev/null 2>&1; then
+      have "Xcode $version"
+    else
+      need "Xcode's license isn't accepted yet. Open Xcode once to accept it."
+    fi
+    return
+  fi
+  for app in /Applications/Xcode*.app; do
+    version="$(plutil -extract CFBundleShortVersionString raw "$app/Contents/version.plist" 2>/dev/null)" || continue
+    if [[ "${version%%.*}" -ge "$xcode_needed" ]]; then
+      need "Xcode $version is installed, but not selected: https://developer.apple.com/library/archive/technotes/tn2339/_index.html"
+      return
+    fi
+  done
+  need "Xcode $xcode_needed isn't installed: https://developer.apple.com/xcode/"
+}
+
+check_gh() {
+  me=""
+  if ! command -v gh >/dev/null; then
+    need "gh isn't installed: https://cli.github.com"
+  elif ! gh auth token >/dev/null 2>&1; then
+    need "gh isn't signed in: https://cli.github.com/manual/gh_auth_login"
+  elif ! me="$(gh api user --jq .login 2>/dev/null)"; then
+    me=""
+    need "gh can't reach GitHub. Check your connection and sign-in: https://cli.github.com/manual/gh_auth_login"
+  elif [[ "$(gh api "$api" --jq .permissions.admin 2>/dev/null)" != true ]]; then
+    need "gh is signed in as $me, who doesn't own $repo: https://cli.github.com/manual/gh_auth_login"
+    me=""
+  else
+    have "gh, signed in as $me"
+  fi
+}
+
+# Only the latest version will do, because GitHub makes older ones update themselves before a job.
+check_runner() {
+  local arch tag="" name=""
+  if [[ -z "$me" ]]; then
+    report+="  $none GitHub's runner, checked once gh works"$'\n'
+    return
+  fi
+  case "$(uname -m)" in
+    arm64) arch=arm64 ;;
+    *) arch=x64 ;;
+  esac
+  read -r tag name digest size url <<<"$(gh api repos/actions/runner/releases/latest --jq ".tag_name as \$tag | .assets[]
+    | select(.name | test(\"^actions-runner-osx-$arch-[0-9.]+\\\\.tar\\\\.gz\$\"))
+    | [\$tag, .name, .digest, .size, .browser_download_url] | join(\" \")" 2>/dev/null)" || true
+  if [[ -z "$name" || "$digest" != sha256:* ]]; then
+    need "GitHub's runner could not be looked up. Try again in a moment."
+    return
+  fi
+  archive="$folder/$name"
+  if [[ ! -f "$archive" ]]; then
+    if compgen -G "$folder/actions-runner-osx-*.tar.gz" >/dev/null; then
+      runner_problem="GitHub's runner is out of date"
+    else
+      runner_problem="GitHub's runner isn't downloaded yet"
+    fi
+  elif ! matches_digest "$archive"; then
+    runner_problem="GitHub's runner is damaged"
+  fi
+  if [[ -n "$runner_problem" ]]; then
+    report+="  $none $runner_problem"$'\n'
+  else
+    have "GitHub's runner ${tag#v}"
+  fi
+}
+
+matches_digest() {
+  [[ "$(shasum -a 256 "$1" | cut -d ' ' -f 1)" == "${digest#sha256:}" ]]
+}
+
+download_runner() {
+  local answer="" got megabytes=$(((size + 999999) / 1000000))
+  [[ -t 0 && -t 1 ]] || fail "$runner_problem. Run this in a terminal to download it."
+  read -r -p "  $runner_problem. Download it from GitHub ($megabytes MB)? [y/N] " answer || echo
+  case "$answer" in
+    [yY] | [yY][eE][sS]) ;;
+    *)
+      echo "  Nothing was downloaded."
+      exit 1
+      ;;
+  esac
+
+  mkdir -p "$folder"
+  [[ -z "$live" ]] || printf '\033[?25l'
+  curl -fsSL -o "$archive.part" "$url" &
+  download_pid=$!
+  begin "Downloading GitHub's runner"
+  while kill -0 "$download_pid" 2>/dev/null; do
+    got="$(wc -c 2>/dev/null <"$archive.part" || echo 0)"
+    progress="$(bar "$got" "$size")  $((got / 1000000)) of $megabytes MB"
+    pause 1
+  done
+  progress=""
+  wait "$download_pid" || fail "GitHub's runner could not be downloaded."
+  matches_digest "$archive.part" || fail "The download doesn't match GitHub's checksum, so it was deleted. Try again."
+  rm -f "$folder"/actions-runner-osx-*.tar.gz
+  mv "$archive.part" "$archive"
+  download_pid=""
+  say "  $yes Downloaded GitHub's runner"
+}
+
+show_report() {
+  printf '%s' "$report"
+  [[ -z "$missing" ]] || exit 1
 }
 
 list_waiting() {
@@ -110,27 +382,32 @@ list_waiting() {
   for status in queued pending; do
     waiting+="$(gh api "$api/actions/runs?status=$status&per_page=100" --jq '.workflow_runs[]
       | select(.path | test("/pull-request\\.yml"))
-      | (.pull_requests[0].number // "?" | tostring) + "\t" + .display_title')"
+      | "  " + (.pull_requests[0].number // "?" | tostring) + "  " + .display_title')"
     [[ -z "$waiting" || "$waiting" == *$'\n' ]] || waiting+=$'\n'
   done
   if [[ -z "$waiting" ]]; then
-    echo "No pull requests are waiting for a Mac."
+    echo "  No pull requests are waiting for a Mac."
   else
-    echo "Waiting for a Mac. Run one here with: ./run-on-my-mac <number>"
+    echo "  ${bold}Waiting for a Mac$plain"
+    echo
     printf '%s' "$waiting"
+    echo
+    echo "  ${dim}Run one here with ./run-on-my-mac <number>$plain"
   fi
 }
 
 check_pull_request() {
-  local me pull author source state mergeable run status conclusion i
-  me="$(gh api user --jq .login)"
+  local pull author source state mergeable title run status conclusion i
   for ((i = 0; i < 10; i++)); do
-    pull="$(gh api "$api/pulls/$target" --jq '[.user.login, .head.repo.full_name // "a deleted repo", .state, .head.sha, (.mergeable | tostring)] | join(" ")')" ||
+    pull="$(gh api "$api/pulls/$target" --jq '[.user.login, .head.repo.full_name // "deleted", .state, .head.sha, (.mergeable | tostring), .title] | join(" ")')" ||
       fail "Could not read pull request $target."
-    read -r author source state commit mergeable <<<"$pull"
+    read -r author source state commit mergeable title <<<"$pull"
     [[ "$mergeable" == null && "$state" == open ]] || break # GitHub is still working it out.
     sleep 2
   done
+  echo
+  echo "  ${bold}Pull request $target$plain  $(fit "$title" $((columns - 22)))"
+  echo
   [[ "$state" == open ]] || fail "Pull request $target is not open."
   [[ "$source" == "$repo" ]] || fail "Pull request $target comes from another repo, so its code should not run on your Mac."
   [[ "$author" == "$me" ]] || fail "Pull request $target is by $author, not you, so its code should not run on your Mac."
@@ -146,28 +423,17 @@ check_pull_request() {
   fi
 }
 
-download_runner() {
-  local arch name url digest
-  case "$(uname -m)" in
-    arm64) arch=arm64 ;;
-    *) arch=x64 ;;
-  esac
-  read -r name url digest <<<"$(gh api repos/actions/runner/releases/latest --jq ".assets[]
-    | select(.name | test(\"^actions-runner-osx-$arch-[0-9.]+\\\\.tar\\\\.gz\$\"))
-    | [.name, .browser_download_url, .digest] | join(\" \")")"
-  [[ -n "$name" && "$digest" == sha256:* ]] || fail "Could not find GitHub's runner app."
-  archive="$cache/$name"
-  if [[ ! -f "$archive" ]]; then
-    echo "Downloading GitHub's runner app."
-    mkdir -p "$cache"
-    rm -f "$cache"/actions-runner-*
-    curl -fsSL -o "$archive.part" "$url"
-    mv "$archive.part" "$archive"
+# How long the job took on this Mac last time, or on the last Mac that passed it.
+find_last_time() {
+  local run
+  if [[ -f "$folder/last-time" ]]; then
+    read -r last_time <"$folder/last-time" || true
+  else
+    run="$(gh api "$api/actions/workflows/pull-request.yml/runs?status=success&per_page=1" --jq '.workflow_runs[0].id // empty')" || true
+    [[ -z "$run" ]] || last_time="$(gh api "$api/actions/runs/$run/jobs" \
+      --jq '.jobs[0] | (.completed_at | fromdateiso8601) - (.started_at | fromdateiso8601)')" || true
   fi
-  if [[ "$(shasum -a 256 "$archive" | cut -d ' ' -f 1)" != "${digest#sha256:}" ]]; then
-    rm -f "$archive"
-    fail "GitHub's runner app did not download correctly. Try again."
-  fi
+  [[ "$last_time" =~ ^[1-9][0-9]*$ ]] || last_time=""
 }
 
 remove_leftover_runners() {
@@ -192,7 +458,7 @@ fi
 touch "$dir/started"
 EOF
   config="$(gh api -X POST "$api/actions/runners/generate-jitconfig" -f name="$label" -F runner_group_id=1 -f "labels[]=$label" \
-    --jq '[.runner.id, .encoded_jit_config] | join(" ")')" || fail "Could not add a runner. Sign in to gh as the owner of $repo."
+    --jq '[.runner.id, .encoded_jit_config] | join(" ")')" || fail "GitHub did not accept a new runner."
   runner_id="${config%% *}"
 
   # Job control gives the runner its own process group, so that Ctrl-C reaches it only through cleanup.
@@ -208,8 +474,9 @@ EOF
   for ((i = 0; i < 45; i++)); do
     kill -0 "$runner_pid" 2>/dev/null || break
     [[ "$(gh api "$api/actions/runners/$runner_id" --jq .status 2>/dev/null)" != online ]] || return 0
-    sleep 2
+    pause 2
   done
+  erase
   cat "$dir/runner.log" >&2
   fail "The runner did not start."
 }
@@ -221,54 +488,124 @@ request_job() {
   gh api --silent -X POST "$api/issues/$target/labels" -f "labels[]=$label"
 }
 
-follow_job() {
-  local i started="" conclusion
-  for ((i = 0; ; i++)); do
+# Runs in the background, so that the live view doesn't wait for GitHub.
+poll_job() {
+  while :; do
     find_run
-    if [[ -z "$started" && -f "$dir/started" ]]; then
-      started=1
-      echo "Running on this Mac. Keep it awake, and press Ctrl-C to stop."
+    if [[ -n "$run_id" ]]; then
+      # The steps come second, so that they are final once the run is completed.
+      {
+        gh api "$api/actions/runs/$run_id" --jq '[.id, .status, .conclusion // "none"] | join(" ")' &&
+          gh api "$api/actions/runs/$run_id/jobs" --jq '.jobs[0].steps // [] | .[]
+            | [.status, .conclusion // "none", (.started_at // "" | fromdateiso8601? // 0), (.completed_at // "" | fromdateiso8601? // 0), .name]
+            | join("|")'
+      } >"$dir/job.new" 2>/dev/null && mv "$dir/job.new" "$dir/job"
     fi
-    kill -0 "$runner_pid" 2>/dev/null || break
-    [[ -z "$run_id" || "$(run_status "$run_id")" != completed ]] || break
-    [[ -n "$started" || "$i" -lt 60 ]] || fail "GitHub did not send the job to this Mac."
-    sleep 5
+    sleep 2
   done
-  [[ ! -f "$dir/refused" ]] || fail "Another job asked for this Mac, so it was stopped before it could run anything."
-  if [[ -z "$run_id" ]] || ! wait_until_completed "$run_id"; then
-    fail "The job did not finish."
-  fi
-  conclusion="$(gh api "$api/actions/runs/$run_id" --jq .conclusion)"
-  case "$conclusion" in
-    success)
-      finished=1
-      echo "Passed."
-      ;;
-    cancelled) fail "The job was canceled." ;;
-    *)
-      [[ -f "$dir/started" ]] || fail "The job did not run on this Mac."
-      finished=1
-      gh run view "$run_id" -R "$repo" --log-failed | tail -n 60 || true
-      fail "Failed."
-      ;;
-  esac
 }
 
-command -v gh >/dev/null || fail "Install GitHub's command line tool from https://cli.github.com, then run: gh auth login"
-gh auth status >/dev/null 2>&1 || fail "Sign in to GitHub first: gh auth login"
+# Without a live view, prints each step once it is done.
+say_new_steps() {
+  local number=0 status conclusion start stop name
+  while IFS='|' read -r status conclusion start stop name; do
+    [[ "$status" == completed ]] || break
+    ((number += 1))
+    ((number > steps_said)) || continue
+    steps_said="$number"
+    step_line "$status" "$conclusion" "$start" "$stop" "$name"
+    echo
+  done <<<"$steps"
+}
 
-case "$target" in
-  "") list_waiting; exit ;;
-  *[!0-9]*) fail "Usage: ./run-on-my-mac [pull request number]" ;;
-  *) check_mac; check_pull_request ;;
-esac
+show_failed_log() {
+  local log
+  log="$(gh run view "$run_id" -R "$repo" --log-failed 2>/dev/null | cut -f 3- |
+    LC_ALL=C sed -E 's/^[^ ]*[0-9]Z //; s/^##\[[a-z]+\]//; s/^/    /' | tail -n 40)" || true
+  if [[ -n "$log" ]]; then
+    echo
+    printf '%s\n' "$log"
+  fi
+}
+
+follow_job() {
+  local asked=$SECONDS stopped="" status="" conclusion="" took link
+  poll_job &
+  poller_pid=$!
+  while :; do
+    if [[ -f "$dir/job" ]]; then
+      { read -r run_id status conclusion && steps="$(cat)"; } <"$dir/job" || true
+    fi
+    if [[ -z "$job_started" && -f "$dir/started" ]]; then
+      job_started=$SECONDS
+      say "  $yes GitHub sent the job"
+      begin "Running on this Mac"
+    fi
+    [[ -n "$live" ]] || say_new_steps
+    [[ ! -f "$dir/refused" ]] || fail "Another job asked for this Mac, so it was stopped before it could run anything."
+    [[ "$status" != completed ]] || break
+    if [[ -z "$stopped" ]] && ! kill -0 "$runner_pid" 2>/dev/null; then
+      stopped=$SECONDS
+    fi
+    [[ -z "$stopped" ]] || ((SECONDS - stopped < 60)) || fail "The job did not finish."
+    [[ -n "$job_started" ]] || ((SECONDS - asked < 300)) || fail "GitHub did not send the job to this Mac."
+    pause 1
+  done
+
+  link="https://github.com/$repo/actions/runs/$run_id"
+  [[ "$conclusion" != cancelled ]] || fail "The job was canceled: $link"
+  [[ -f "$dir/started" ]] || fail "The job did not run on this Mac: $link"
+  finished=1
+  took=$((SECONDS - ${job_started:-$SECONDS}))
+  if [[ -n "$live" ]]; then
+    erase
+    say_new_steps
+  fi
+  if [[ "$conclusion" == success ]]; then
+    echo "$took" >"$folder/last-time" || true
+    echo
+    echo "  $yes $bold${green}Passed$plain in $(duration "$took")"
+    echo "    $dim$link$plain"
+  else
+    show_failed_log
+    echo
+    echo "  $no $bold${red}Failed$plain after $(duration "$took")"
+    echo "    $dim$link$plain"
+    exit 1
+  fi
+}
+
+[[ "$target" != *[!0-9]* ]] || fail "Usage: ./run-on-my-mac [pull request number]"
+if [[ -n "$live" ]]; then
+  resize
+  trap resize WINCH
+fi
+echo
+
+if [[ -z "$target" ]]; then
+  check_gh
+  [[ -z "$missing" ]] || show_report
+  list_waiting
+  exit
+fi
+
+[[ "$(uname -s)" == Darwin ]] || fail "This only runs on a Mac."
+check_xcode
+check_gh
+check_runner
+show_report
+check_pull_request
 
 trap cleanup EXIT
 trap 'exit 130' INT TERM HUP
+[[ -z "$runner_problem" ]] || download_runner
+[[ -z "$live" ]] || printf '\033[?25l'
 dir="$(mktemp -d)"
-download_runner
+find_last_time
 remove_leftover_runners
-echo "Starting a runner for one job."
+begin "Starting the runner"
 start_runner
+say "  $yes Started the runner"
+begin "Waiting for GitHub to send the job"
 request_job
 follow_job
