@@ -80,9 +80,9 @@ struct Panel: View {
     }
 
     private func title(_ announcement: Updates.Announcement?) -> some View {
-        let leave = Animation.easeOut(duration: reduceMotion ? 0.15 : 0.1)
-        // Starts when the other text is nearly gone, because two texts on top of each other look like a jump.
-        let arrive = Animation.easeOut(duration: reduceMotion ? 0.15 : 0.24).delay(0.08)
+        // One text is nearly gone before the other one shows, because two texts on top of each other look like a jump.
+        let leave = Animation.easeOut(duration: 0.1)
+        let arrive = Animation.easeOut(duration: 0.18).delay(0.07)
         return ZStack(alignment: .leading) {
             titleButton
                 .opacity(announcement == nil ? 1 : 0)
@@ -90,14 +90,11 @@ struct Panel: View {
                 .allowsHitTesting(announcement == nil)
                 .accessibilityHidden(announcement != nil)
             if let announcement {
-                // The text starts where the title does, and uncovers the check mark as it moves aside.
-                checkmark(lineWidth: 1.4)
-                    .accessibilityHidden(true)
-                    .transition(reduceMotion ? .opacity : AnyTransition(Uncover()))
-                Text(announcement.text)
-                    .font(.headline.weight(.regular))
-                    .padding(.leading, 20)
-                    .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(x: -20)))
+                HStack(spacing: 8) {
+                    checkmark(lineWidth: 1.4).accessibilityHidden(true)
+                    Text(announcement.text).font(.headline.weight(.regular))
+                }
+                .transition(.opacity)
             }
         }
         .animation(announcement == nil ? leave : arrive, value: announcement)
@@ -1033,16 +1030,6 @@ private struct SweepingText: View {
         guard let start, !reduceMotion else { return first }
         let progress = (max(0, date.timeIntervalSince(start)) / Self.duration).truncatingRemainder(dividingBy: 1)
         return first + (1 - 2 * first) * progress
-    }
-}
-
-/// Fades in from left to right.
-private struct Uncover: Transition {
-    func body(content: Content, phase: TransitionPhase) -> some View {
-        content
-            // With room for the ends of the check mark's line.
-            .mask { Rectangle().scaleEffect(x: phase.isIdentity ? 1 : 0, anchor: .leading).padding(-2) }
-            .opacity(phase.isIdentity ? 1 : 0)
     }
 }
 
