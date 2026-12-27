@@ -2,7 +2,7 @@
 
 help:
 	@echo "make install   Build the app and install it in ~/Applications"
-	@echo "make ci-local  Test your pull requests on this Mac"
+	@echo "make ci-local  Test pull requests locally"
 
 install:
 	@scripts/install.sh

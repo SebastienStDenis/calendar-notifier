@@ -45,6 +45,7 @@ fi
 [[ -z "$view_folder" ]] || spinner=($'\005') # The list fills it in, so that it turns even while this waits for GitHub.
 yes="$green$yes$plain" no="$red$no$plain" none="$dim$none$plain"
 
+loading_pid=""
 phase=""       # What is happening now, shown next to the spinner.
 progress=""    # A progress bar shown below it.
 phase_started=0
@@ -126,8 +127,7 @@ job_progress() {
     [[ "$status" != completed ]] || current=$((current + 1))
   done <<<"$steps"
   ((current <= total)) || current=$total
-  ((total < 2)) || printf 'Step %d of %d, ' "$current" "$total"
-  duration $((SECONDS - job_started))
+  ((total < 2)) || printf 'step %d of %d' "$current" "$total"
 }
 
 # Leaves the view and a few words about it for the list.
@@ -135,10 +135,7 @@ share_view() { # view
   local state="starting locally"
   if [[ -n "$job_started" ]]; then
     state="$(job_progress)"
-    case "$state" in
-      Step*,*) state="${state%%,*}" state="running locally, step${state#Step}" ;;
-      *) state="running locally" ;;
-    esac
+    state="running locally${state:+, $state}"
   elif [[ -n "$finished" ]]; then
     state="finishing locally"
   elif [[ -n "$stopping" ]]; then
@@ -152,9 +149,14 @@ share_view() { # view
 }
 
 draw() {
-  local view line time="" status conclusion start stop name count=1 end=$'\033[K\n'
-  [[ -n "$job_started" ]] || ((SECONDS - phase_started < 5)) || time="  $dim$(duration $((SECONDS - phase_started)))$plain"
-  view="  ${spinner[frame % ${#spinner[@]}]} $phase$time$end"
+  local view line time="" step="" status conclusion start stop name count=1 end=$'\033[K\n'
+  if [[ -n "$job_started" ]]; then
+    time="  $dim$(duration $((SECONDS - job_started)))$plain"
+    [[ "$phase" != *unning ]] || step="$(job_progress)"
+  elif ((SECONDS - phase_started >= 5)); then
+    time="  $dim$(duration $((SECONDS - phase_started)))$plain"
+  fi
+  view="  ${spinner[frame % ${#spinner[@]}]} $phase${step:+ $step}$time$end"
   if [[ -n "$progress" ]]; then
     view+="    $progress$end"
     ((count += 1))
@@ -166,8 +168,8 @@ draw() {
       view+="$line$end"
       ((count += 1))
     done <<<"$steps"
-    view+="$end  $(job_progress)$end$end"
-    ((count += 3))
+    view+="$end"
+    ((count += 1))
   fi
   if [[ -n "$run_id" ]]; then
     line="$(job_link)"
@@ -190,6 +192,7 @@ draw() {
 }
 
 erase() {
+  stop_loading
   [[ -z "$view_folder" ]] || rm -f "$view_folder/view"
   ((drawn == 0)) || printf '\033[%dA\033[J' "$drawn"
   drawn=0
@@ -207,10 +210,29 @@ busy() {
   [[ -z "$live" ]] || begin "$1"
 }
 
+# Shows only a spinner, for a short wait. It turns in the background until something else is shown.
+loading() {
+  busy " "
+  [[ -n "$live" && -z "$view_folder" ]] || return 0
+  while kill -0 $$ 2>/dev/null; do
+    draw
+    sleep 0.1
+  done &
+  loading_pid=$!
+}
+
+stop_loading() {
+  [[ -n "$loading_pid" ]] || return 0
+  kill "$loading_pid" 2>/dev/null || true
+  wait "$loading_pid" 2>/dev/null || true
+  loading_pid=""
+}
+
 begin() {
+  stop_loading
   phase="$1"
   phase_started=$SECONDS
-  if [[ -n "$live" ]]; then draw; else echo "  $phase$more"; fi
+  if [[ -n "$live" ]]; then draw; else echo "  $phase"; fi
 }
 
 pause() {
@@ -327,8 +349,8 @@ find_github_run() {
       *) github_run="$id" github_status="$status" ;;
     esac
     if [[ "$status" == in_progress && -z "$active_run" ]]; then
-      active_run="$id" active_since="$start" active_place="your Mac"
-      [[ -z "$github_run" ]] || active_place="GitHub"
+      active_run="$id" active_since="$start" active_place="locally"
+      [[ -z "$github_run" ]] || active_place="on GitHub"
     fi
     [[ -z "$github_run" ]] || break
   done
@@ -337,14 +359,14 @@ find_github_run() {
 # A job that is already under way is left alone, unless you want it here.
 taking_over=""
 offer_to_take_over() {
-  find_github_run || fail "GitHub can't be reached. Check your connection and try again."
+  find_github_run || fail "Could not reach GitHub"
   [[ -n "$active_run" && -z "$taking_over" ]] || return 0
   erase
-  echo "  $magenta$active$plain Pull request $target is already running on $active_place, $(duration $((clock + SECONDS - active_since))) in."
+  echo "  $magenta$active$plain #$target is already running $active_place ($(duration $((clock + SECONDS - active_since))))"
   echo "    $dim$(run_link "$active_run")$plain"
   show_cursor
-  if [[ -z "$can_ask" ]] || ! confirm "Stop it and start over on this Mac?"; then
-    echo "  Left it running on $active_place."
+  if [[ -z "$can_ask" ]] || ! confirm "Stop it and run locally?"; then
+    [[ -z "$view_folder" ]] || exit 0
     exit 1
   fi
   hide_cursor
@@ -372,15 +394,15 @@ give_back() {
   local current
   current="$(current_commit)"
   if [[ -n "$current" && "$current" != "$commit" ]]; then
-    say "  $yes GitHub is testing the newer commit."
+    : # GitHub tests the newer commit.
   elif find_github_run && [[ -n "$github_run" ]] && ((github_run > run_id)); then
-    say "  $yes GitHub has the job now: $(run_link "$github_run")"
+    say "  $yes Queued on GitHub: $(run_link "$github_run")"
   elif [[ -n "$github_run" ]] && wait_until_completed "$github_run" &&
     gh api --silent -X POST "$api/actions/runs/$github_run/rerun" 2>/dev/null; then
-    say "  $yes Gave the job back to GitHub: $(run_link "$github_run")"
+    say "  $yes Queued on GitHub: $(run_link "$github_run")"
   else
     erase
-    echo "  $no The job could not be given back to GitHub. Re-run it there: $(run_link "${github_run:-$run_id}")" >&2
+    echo "  $no Could not queue it on GitHub. Re-run it: $(run_link "${github_run:-$run_id}")" >&2
   fi
 }
 
@@ -398,13 +420,13 @@ cleanup() {
   fi
   [[ -z "$poller_pid" ]] || kill "$poller_pid" 2>/dev/null
   if [[ -n "$finished" ]]; then
-    phase="Cleaning up"
+    phase=" "
   elif [[ -n "$requested" ]]; then
     erase
-    begin "Stopping the job and cleaning up"
+    begin "Stopping"
   elif [[ -n "$runner_id" ]]; then
     erase
-    begin "Cleaning up"
+    busy " "
   fi
   stop_runner
   # GitHub has already removed the runner if it took a job.
@@ -420,7 +442,6 @@ cleanup() {
       if [[ "$(run_status "$run_id")" != completed ]]; then
         gh api --silent -X POST "$api/actions/runs/$run_id/cancel" 2>/dev/null
         wait_until_completed "$run_id" || gh api --silent -X POST "$api/actions/runs/$run_id/force-cancel" 2>/dev/null
-        say "  $none Stopped this Mac's job: $(job_link)"
       fi
       give_back
     fi
@@ -452,14 +473,14 @@ check_xcode() {
     if xcodebuild -license check >/dev/null 2>&1; then
       have "Xcode $version"
     else
-      need "Xcode's license isn't accepted yet. Open Xcode once to accept it."
+      need "Xcode's license isn't accepted. Open Xcode to accept it."
     fi
     return
   fi
   for app in /Applications/Xcode*.app; do
     version="$(plutil -extract CFBundleShortVersionString raw "$app/Contents/version.plist" 2>/dev/null)" || continue
     if [[ "${version%%.*}" -ge "$xcode_needed" ]]; then
-      need "Xcode $version is installed, but not selected: https://developer.apple.com/library/archive/technotes/tn2339/_index.html"
+      need "Xcode $version is installed but not selected: https://developer.apple.com/library/archive/technotes/tn2339/_index.html"
       return
     fi
   done
@@ -474,9 +495,9 @@ check_gh() {
     need "gh isn't signed in: https://cli.github.com/manual/gh_auth_login"
   elif ! me="$(gh api user --jq .login 2>/dev/null)"; then
     me=""
-    need "gh can't reach GitHub. Check your connection and sign-in: https://cli.github.com/manual/gh_auth_login"
+    need "gh can't reach GitHub: https://cli.github.com/manual/gh_auth_login"
   elif [[ "$(gh api "$api" --jq .permissions.admin 2>/dev/null)" != true ]]; then
-    need "gh is signed in as $me, who doesn't own $repo: https://cli.github.com/manual/gh_auth_login"
+    need "gh is signed in as $me, not the owner of $repo: https://cli.github.com/manual/gh_auth_login"
     me=""
   else
     have "gh, signed in as $me"
@@ -486,10 +507,7 @@ check_gh() {
 # Only the latest version will do, because GitHub makes older ones update themselves before a job.
 check_runner() {
   local arch tag="" name=""
-  if [[ -z "$me" ]]; then
-    report+="  $none GitHub Actions Runner, checked once gh works"$'\n'
-    return
-  fi
+  [[ -n "$me" ]] || return 0 # gh is needed to look it up.
   case "$(uname -m)" in
     arm64) arch=arm64 ;;
     *) arch=x64 ;;
@@ -498,7 +516,7 @@ check_runner() {
     | select(.name | test(\"^actions-runner-osx-$arch-[0-9.]+\\\\.tar\\\\.gz\$\"))
     | [\$tag, .name, .digest, .size, .browser_download_url] | join(\" \")" 2>/dev/null)" || true
   if [[ -z "$name" || "$digest" != sha256:* ]]; then
-    need "GitHub Actions Runner could not be looked up. Try again in a moment."
+    need "Could not look up GitHub Actions Runner. Try again."
     return
   fi
   archive="$folder/$name"
@@ -506,16 +524,12 @@ check_runner() {
     if compgen -G "$folder/actions-runner-osx-*.tar.gz" >/dev/null; then
       runner_problem="GitHub Actions Runner is out of date"
     else
-      runner_problem="GitHub Actions Runner isn't downloaded yet"
+      runner_problem="GitHub Actions Runner isn't downloaded"
     fi
   elif ! matches_digest "$archive"; then
     runner_problem="GitHub Actions Runner is damaged"
   fi
-  if [[ -n "$runner_problem" ]]; then
-    report+="  $none $runner_problem"$'\n'
-  else
-    have "GitHub Actions Runner ${tag#v}"
-  fi
+  [[ -n "$runner_problem" ]] || have "GitHub Actions Runner ${tag#v}"
 }
 
 matches_digest() {
@@ -524,12 +538,9 @@ matches_digest() {
 
 download_runner() {
   local got megabytes=$(((size + 999999) / 1000000))
-  [[ -n "$can_ask" ]] || fail "$runner_problem. Run this in a terminal to download it."
-  echo "  ${dim}Saves to ~${folder#"$HOME"}$plain"
-  if ! confirm "Download GitHub Actions Runner ($megabytes MB)?"; then
-    echo "  Nothing was downloaded."
-    exit 1
-  fi
+  [[ -n "$can_ask" ]] || fail "$runner_problem. Run ./$script in a terminal to download it."
+  echo "  $runner_problem"
+  confirm "Download to ~${folder#"$HOME"} ($megabytes MB)?" || exit 1
 
   echo
   mkdir -p "$folder"
@@ -544,8 +555,8 @@ download_runner() {
     pause 1
   done
   progress=""
-  wait "$download_pid" || fail "GitHub Actions Runner could not be downloaded. Check your connection and try again."
-  matches_digest "$archive.$$.part" || fail "The download doesn't match GitHub's checksum, so it was deleted. Try again."
+  wait "$download_pid" || fail "Download failed"
+  matches_digest "$archive.$$.part" || fail "Download failed: wrong checksum"
   mv "$archive.$$.part" "$archive"
   find "$folder" -name 'actions-runner-osx-*.tar.gz' ! -name "${archive##*/}" -delete
   download_pid=""
@@ -593,10 +604,10 @@ fetch_pull_requests() {
         ([.repository.pullRequests.nodes[]
           | select(.author.login == $me and (.isCrossRepository | not))
           # The label of a Mac is only there during its job.
-          | (if any(.labels.nodes[]?; .name | test("^(ci-local|my-mac)-")) then "your Mac" else "GitHub" end) as $place
+          | (if any(.labels.nodes[]?; .name | test("^(ci-local|my-mac)-")) then "locally" else "on GitHub" end) as $place
           | . + (check | if . == null then { rank: 2, state: "not run" }
-              elif .status == "IN_PROGRESS" then { rank: 5, state: "running on \($place)" }
-              elif .status != "COMPLETED" then { rank: 1, state: "waiting for \($place)" }
+              elif .status == "IN_PROGRESS" then { rank: 5, state: "running \($place)" }
+              elif .status != "COMPLETED" then { rank: 1, state: "queued \($place)" }
               elif .conclusion == "SUCCESS" then { rank: 6, state: "passed" }
               elif .conclusion == "CANCELLED" then { rank: 4, state: "canceled" }
               else { rank: 3, state: "failed" } end)]
@@ -676,9 +687,10 @@ check_jobs() {
     if [[ "${job_ended[i]}" == 0 ]]; then
       state="" # GitHub knows that it passed.
     elif [[ -n "${job_ended[i]}" ]]; then
-      state="ended, Enter shows why"
+      state="failed"
+      ((job_ended[i] < 128)) || state="stopped"
     elif [[ -f "$folder/question" ]]; then
-      state="has a question for you"
+      state="needs input"
     elif [[ -f "$folder/state" ]]; then
       state="$(<"$folder/state")" || true
     fi
@@ -742,9 +754,8 @@ pull_request_rows() { # first, last, the chosen index
     title="${titles[i]}"
     ((${#title} <= width)) || title="${title:0:width - ${#more}}$more"
     case "${states[i]}" in
-      waiting* | has*) state="$cyan$queued" ;;
+      queued* | needs*) state="$cyan$queued" ;;
       passed,* | merged*) state="$yes$dim" ;;
-      ended*) state="$no$red" ;;
       running* | starting* | finishing* | stopping*) state="$magenta$active" ;;
       passed) state="$yes$green" ;;
       failed) state="$no$red" ;;
@@ -855,44 +866,45 @@ close_list() {
 enter_hint() {
   local job
   if find_job "$chosen_number"; then
-    case "${states[chosen]}" in
-      has*) echo ", Enter to answer" ;;
-      ended*) echo ", Enter to see why" ;;
-      passed*) echo ", Enter to see the result" ;;
-      *) echo ", Enter to watch" ;;
-    esac
+    if [[ -n "${job_ended[job]}" ]]; then
+      echo ", Enter to view"
+    elif [[ "${states[chosen]}" == needs* ]]; then
+      echo ", Enter to answer"
+    else
+      echo ", Enter to watch"
+    fi
     return
   fi
   case "${states[chosen]}" in
     *merged*) ;;
-    running*) echo ", Enter to run locally instead" ;;
+    running*) echo ", Enter to run locally" ;;
     passed) echo ", Enter to run again" ;;
     *) echo ", Enter to run" ;;
   esac
 }
 
 draw_list() { # whether the list has been loaded
-  local room=$((rows - 8)) last status="" end=$'\033[K\n'
+  local room=$((rows - 8)) last status="" spin="" end=$'\033[K\n'
   if [[ -z "$shown" ]]; then
     ((room > 0)) || room=1
     ((chosen >= first)) || first=$chosen
     ((chosen < first + room)) || first=$((chosen - room + 1))
     last=$((first + room < count ? first + room : count))
-    shown="$end  ${bold}$(fit "Pull requests to test on this Mac" $((columns - 3)))$plain$end$end"
+    [[ -z "$1" ]] || shown="$end  ${bold}$(fit "Pull requests" $((columns - 3)))$plain$end$end"
     if ((count > 0)); then
       shown+="$(pull_request_rows "$first" "$last" "$chosen" | sed $'s/$/\033[K/')"$'\n'
       shown+="$end  $dim$(fit "${note:-https://github.com/$repo/pull/$chosen_number}" $((columns - 3)))$plain$end"
-      shown+="  $dim$(fit "$arrows to choose, Esc to leave$(enter_hint)" $((columns - 3)))$plain$end"
+      shown+="  $dim$(fit "$arrows to select, Esc to quit$(enter_hint)" $((columns - 3)))$plain$end"
     fi
   fi
   if [[ -f "$dir/offline" ]]; then
-    status="Can't reach GitHub, trying again"
+    status="Offline, retrying"
   elif [[ -z "$1" ]]; then
-    status="Looking for pull requests"
+    spin=1
   elif ((count == 0)); then
-    status="Waiting for pull requests. Esc to leave"
+    status="No open pull requests, Esc to quit"
   fi
-  [[ -z "$status" ]] || status="  $dim${spinner[frame % ${#spinner[@]}]} $(fit "$status" $((columns - 5)))$plain"
+  [[ -z "$status$spin" ]] || status="  $dim${spinner[frame % ${#spinner[@]}]} $(fit "$status" $((columns - 5)))$plain"
   show_frame "$shown$status"$'\033[K'
   frame=$((frame + 1))
 }
@@ -921,7 +933,7 @@ draw_job() {
     keys="$back Return to list, Ctrl-C to stop"
   fi
   ((total <= room)) || keys+=", $arrows to scroll"
-  [[ "$text" == *[![:space:]]* ]] || text=$'\n  \005 Checking this Mac'
+  [[ "$text" == *[![:space:]]* ]] || text=$'\n  \005'
   gap="$end"
   ((start > 1)) || gap="" # The first line is already empty.
   show_frame "$end  $dim$keys$plain$end$gap$(sed -n "$start,$((start + room - 1))p" <<<"$text" | sed $'s/$/\033[K/; s/\005/'"${spinner[frame % ${#spinner[@]}]}/")$end$question"$'\033[K'
@@ -977,7 +989,7 @@ interrupt() {
 leave() { # exit status
   if (($(running_jobs) > 0)) && [[ -z "$leaving" ]]; then
     leaving=1
-    note="Press again to stop the running jobs and leave"
+    note="Press again to stop running jobs and quit"
     shown=""
     return
   fi
@@ -998,22 +1010,22 @@ close_everything() {
     for ((i = 0; i < job_count; i++)); do
       [[ -z "${job_ended[i]}" ]] || continue
       while kill -0 "${job_pids[i]}" 2>/dev/null; do
-        show_frame $'\033[K\n'"  ${spinner[frame % ${#spinner[@]}]} $( ((jobs > 1)) && echo "Stopping $jobs jobs" || echo "Stopping the job")"$'\033[K'
+        show_frame $'\033[K\n'"  ${spinner[frame % ${#spinner[@]}]} Stopping"$'\033[K'
         frame=$((frame + 1))
         sleep 0.1
       done
       last="$(tail -n 1 "$dir/jobs/${job_numbers[i]}/log")"
       case "$last" in
-        *" could not be given back "*) problems+="$last"$'\n' ;;
+        *"Could not queue"*) problems+="$last"$'\n' ;;
         *GitHub*) given_back=$((given_back + 1)) ;;
       esac
     done
   fi
   close_list
   if ((jobs > 0)); then
-    last="Stopped the job"
+    last="Stopped"
     ((jobs == 1)) || last="Stopped $jobs jobs"
-    ((given_back < jobs)) || last+=", GitHub runs $( ((jobs > 1)) && echo them || echo it) instead"
+    ((given_back < jobs)) || last+=", queued on GitHub"
     printf '\n  %s %s\n%s' "$yes" "$last" "$problems"
   fi
   rm -rf "$dir"
@@ -1082,10 +1094,7 @@ open_chosen() {
   ((count > 0)) || return 0
   if ! find_job "$chosen_number"; then
     [[ "$key" != $'\033'* ]] || return 0
-    if [[ "${states[chosen]}" == *merged* ]]; then
-      note="#$chosen_number is already merged."
-      return
-    fi
+    [[ "${states[chosen]}" != *merged* ]] || return 0
     start_job "$chosen_number" "${titles[chosen]}"
   fi
   viewing="$chosen_number" scroll=""
@@ -1095,30 +1104,29 @@ check_pull_request() {
   local pull author source state mergeable title workflow i
   for ((i = 0; i < 10; i++)); do
     pull="$(gh api "$api/pulls/$target" --jq '[.user.login, .head.repo.full_name // "deleted", .state, .head.sha, (.mergeable | tostring), .title] | join(" ")' 2>/dev/null)" ||
-      fail "Pull request $target could not be read. Check the number and your connection."
+      fail "Could not load #$target"
     read -r author source state commit mergeable title <<<"$pull"
     [[ "$mergeable" == null && "$state" == open ]] || break # GitHub is still working it out.
     sleep 2
   done
   erase
-  echo
-  echo "  ${bold}Pull request $target$plain  $(fit "$title" $((columns - 22)))"
+  echo "  ${bold}#$target$plain  $(fit "$title" $((columns - 12)))"
   echo "  ${dim}https://github.com/$repo/pull/$target$plain"
   echo
-  [[ "$state" == open ]] || fail "Pull request $target is not open."
-  [[ "$source" == "$repo" ]] || fail "Pull request $target comes from another repo, so its code should not run on your Mac."
-  [[ "$author" == "$me" ]] || fail "Pull request $target is by $author, not you, so its code should not run on your Mac."
-  [[ "$mergeable" == true ]] || fail "Pull request $target has conflicts with main, so GitHub can't test it. Resolve them first."
+  [[ "$state" == open ]] || fail "#$target is not open"
+  [[ "$source" == "$repo" ]] || fail "#$target is from another repo, not running its code locally"
+  [[ "$author" == "$me" ]] || fail "#$target is by $author, not running their code locally"
+  [[ "$mergeable" == true ]] || fail "#$target has conflicts with main"
 
   runs="$api/actions/workflows/pull-request.yml/runs?event=pull_request"
-  busy "Checking its runs on GitHub"
+  loading
   # GitHub uses the workflow from the pull request's last merge with main. An older one doesn't know the label, and then
   # GitHub would run the job on its own Mac.
   workflow="$(gh api -H "Accept: application/vnd.github.raw+json" \
     "$api/contents/.github/workflows/pull-request.yml?ref=refs/pull/$target/merge" 2>/dev/null)" ||
-    fail "GitHub can't be reached. Check your connection and try again."
+    fail "Could not reach GitHub"
   [[ "$workflow" == *"'$script-'"* ]] ||
-    fail "Pull request $target was last merged with main before ./$script could run it. Merge main into it, push, and try again."
+    fail "#$target is too far behind main to run locally. Merge main into it first."
   offer_to_take_over
   erase
 }
@@ -1153,7 +1161,7 @@ echo "\$GITHUB_RUN_ID" >"$dir/started.new"
 mv "$dir/started.new" "$dir/started"
 EOF
   config="$(gh api -X POST "$api/actions/runners/generate-jitconfig" -f name="$script-$$-${label##*-}" -F runner_group_id=1 -f "labels[]=$label" \
-    --jq '[.runner.id, .encoded_jit_config] | join(" ")' 2>/dev/null)" || fail "GitHub did not accept this Mac as a runner. Try again in a moment."
+    --jq '[.runner.id, .encoded_jit_config] | join(" ")' 2>/dev/null)" || fail "Could not register a runner on GitHub"
   runner_id="${config%% *}"
 
   # Job control gives the runner its own process group, so that Ctrl-C reaches it only through cleanup.
@@ -1172,33 +1180,26 @@ EOF
     [[ "$(gh api "$api/actions/runners/$runner_id" --jq .status 2>/dev/null)" != online ]] || return 0
     pause 2
   done
-  fail "GitHub Actions Runner could not start on this Mac. Try again. This is what it said:" "" "$(tail -n 20 "$dir/runner.log")"
+  fail "GitHub Actions Runner did not start" "" "$(tail -n 20 "$dir/runner.log")"
 }
 
 request_job() {
-  begin "Waiting for GitHub to send the job"
+  begin "Waiting for GitHub"
   # A push or GitHub's own run can have started while the runner did.
-  commit="$(current_commit)" && [[ -n "$commit" ]] || fail "Pull request $target is no longer open, or GitHub can't be reached."
+  commit="$(current_commit)" && [[ -n "$commit" ]] || fail "Could not load #$target"
   offer_to_take_over
-  busy "Waiting for GitHub to send the job"
-  previous_run="$(newest_run)" || fail "GitHub can't be reached. Check your connection and try again."
+  busy "Waiting for GitHub"
+  previous_run="$(newest_run)" || fail "Could not reach GitHub"
   requested=1
   # Unlike a manual run, a run started by a label counts as the pull request's own check. GitHub only runs one at a time
   # for each pull request, so this cancels its own run, and the job isn't sent here before that one has stopped.
   gh api --silent -X POST "$api/issues/$target/labels" -f "labels[]=$label" 2>/dev/null ||
-    fail "GitHub did not take the request to run pull request $target locally. Try again in a moment."
+    fail "Could not start the job on GitHub"
 }
 
-# Says what became of GitHub's own run. It can have been picked up in the last moment, but then it was still canceled.
-say_who_runs() {
+say_canceled() {
   [[ -n "$github_run" && "$github_status" != completed ]] || return 0
-  if [[ -n "$taking_over" ]]; then
-    say "  $yes Stopped the run on $active_place"
-  elif [[ -n "$(gh api "$api/actions/runs/$github_run/jobs" --jq '.jobs[0].runner_name // empty' 2>/dev/null)" ]]; then
-    say "  $yes Canceled GitHub's own run, which had just started"
-  else
-    say "  $yes Canceled GitHub's own run"
-  fi
+  say "  $yes Canceled the run on GitHub"
 }
 
 # Runs in the background, so that the live view doesn't wait for GitHub.
@@ -1266,14 +1267,14 @@ failed_step() {
 # Says what it is waiting for.
 update_phase() { # when GitHub last answered, in $SECONDS
   if [[ -z "$job_started" ]]; then
-    phase="Waiting for GitHub to send the job"
-    [[ ! -f "$dir/canceling" ]] || phase="Waiting for GitHub to cancel its own run"
+    phase="Waiting for GitHub"
+    [[ ! -f "$dir/canceling" ]] || phase="Canceling the run on GitHub"
   elif [[ -n "$stopped" ]]; then
-    phase="Waiting for GitHub to confirm the result"
+    phase="Waiting for the result"
   elif ((SECONDS - $1 >= 15)); then
-    phase="Running on this Mac, but GitHub can't be reached"
+    phase="Offline, running"
   else
-    phase="Running on this Mac"
+    phase="Running"
   fi
 }
 
@@ -1292,22 +1293,21 @@ follow_job() {
       fi
       if [[ -n "$head" && "$head" != "$commit" ]]; then
         commit="$head"
-        say "  $yes A new commit was just pushed, so this tests that one (${head:0:7})"
+        say "  $yes Testing new commit ${head:0:7}"
       fi
     fi
     if [[ -z "$job_started" && -f "$dir/started" ]]; then
       run_id="$(<"$dir/started")"
-      say_who_runs
-      say "  $yes GitHub sent the job"
+      say_canceled
       job_started=$SECONDS heard=$SECONDS
-      begin "Running on this Mac"
+      begin "Running"
     fi
     update_phase "$heard"
     [[ -n "$live" ]] || say_new_steps
     [[ ! -f "$dir/refused" ]] ||
-      fail "Another job asked for this Mac, so it was stopped before it could run anything. Run ./$script $target again."
+      fail "Blocked a job that was not for #$target. Try again."
     if [[ -f "$dir/kept" && -z "$job_started" ]]; then
-      fail "GitHub ran this on its own Mac instead, and that run carries on. Merge main into the pull request to run it locally." \
+      fail "Running on GitHub instead. Merge main into #$target to run it locally." \
         "$(run_link "$(<"$dir/kept")")"
     fi
     [[ "$status" != completed ]] || break
@@ -1318,26 +1318,26 @@ follow_job() {
       log="$(tail -n 20 "$dir/runner.log")"
       if grep -q "completed with result" "$dir/runner.log"; then
         finished=1
-        fail "The job ended on this Mac, but GitHub hasn't confirmed the result. Look at it there." "$(job_link)" "$log"
+        fail "No result from GitHub" "$(job_link)" "$log"
       fi
-      fail "GitHub Actions Runner stopped before the job was done. Run ./$script $target again." "${run_id:+$(job_link)}" "$log"
+      fail "GitHub Actions Runner stopped early" "${run_id:+$(job_link)}" "$log"
     fi
     [[ -n "$job_started" ]] || ((SECONDS - phase_started < 300)) ||
-      fail "GitHub did not send the job to this Mac within 5 minutes. Try again later." "${run_id:+$(job_link)}"
+      fail "GitHub did not send the job within 5 minutes" "${run_id:+$(job_link)}"
     pause 1
   done
 
   if [[ "$conclusion" == cancelled ]]; then
     if [[ "$(current_commit)" != "$commit" ]]; then
-      fail "A new commit was pushed, so GitHub stopped this run. Run ./$script $target again to test the new commit locally." "$(job_link)"
+      fail "Stopped, a new commit was pushed" "$(job_link)"
     fi
-    fail "The job was canceled on GitHub. Run ./$script $target again if you still want to run it locally." "$(job_link)"
+    fail "Canceled on GitHub" "$(job_link)"
   fi
-  [[ -f "$dir/started" ]] || fail "The job ended without running on this Mac. Run ./$script $target again." "$(job_link)"
+  [[ -f "$dir/started" ]] || fail "The job did not run locally" "$(job_link)"
   finished=1
   took=$((SECONDS - ${job_started:-$SECONDS}))
   if [[ "$conclusion" != success ]]; then
-    phase="Reading the log"
+    phase=" "
     [[ -z "$live" ]] || draw
     log="$(failed_log)" || true
   fi
@@ -1353,25 +1353,26 @@ follow_job() {
   fi
   step="$(failed_step)"
   case "$step" in
-    *"swift test"*) step="The tests failed" ;;
-    *build.sh*) step="The build failed" ;;
-    "") step="The job failed" ;;
-    *) step="The job failed at \"$step\"" ;;
+    *"swift test"*) step="Tests failed" ;;
+    *build.sh*) step="Build failed" ;;
+    "") step="Failed" ;;
+    *) step="Failed at $step" ;;
   esac
-  if [[ -n "$log" ]]; then
-    fail "$bold$red$step$plain after $(duration "$took"). Fix what the log below says, then push." "$(job_link)" "$log"
-  fi
-  fail "$bold$red$step$plain after $(duration "$took"). Open the log on GitHub to see why." "$(job_link)"
+  fail "$bold$red$step$plain after $(duration "$took")" "$(job_link)" "$log"
 }
 
 [[ "$target" != *[!0-9]* ]] || fail "Usage: ./$script [pull request number]"
 if [[ -n "$live" ]]; then
   resize
-  [[ -n "$view_folder" ]] || trap resize WINCH
+  if [[ -z "$view_folder" ]]; then
+    trap resize WINCH
+    trap erase EXIT
+    trap 'exit 130' INT TERM HUP
+  fi
 fi
 
 if [[ -z "$target" ]]; then
-  busy "Looking for pull requests"
+  loading
   check_gh
   erase
   if [[ -n "$missing" ]]; then
@@ -1379,29 +1380,29 @@ if [[ -z "$target" ]]; then
     show_report
   fi
   [[ -z "$live" || ! -t 0 ]] || pick_pull_requests
-  list="$(fetch_pull_requests)" || fail "GitHub can't be reached. Check your connection and try again."
+  list="$(fetch_pull_requests)" || fail "Could not reach GitHub"
   wait_seconds="${list%%$'\n'*}"
   load_pull_requests "${list#"$wait_seconds"}"
   echo
   if ((count == 0)); then
-    echo "  You have no open pull requests."
+    echo "  No open pull requests"
   else
     pull_request_rows 0 "$count" -1
     echo
-    echo "  ${dim}Run one locally with ./$script <number>$plain"
+    echo "  ${dim}./$script <number> to run one locally$plain"
   fi
   exit
 fi
 
 echo
-[[ "$(uname -s)" == Darwin ]] || fail "This only runs on a Mac."
-busy "Checking this Mac"
+[[ "$(uname -s)" == Darwin ]] || fail "This only runs on a Mac"
+loading
 check_xcode
 check_gh
 check_runner
 erase
 show_report
-busy "Reading pull request $target"
+loading
 check_pull_request
 
 trap cleanup EXIT
@@ -1409,9 +1410,8 @@ trap 'exit 130' INT TERM HUP
 [[ -z "$runner_problem" ]] || download_runner
 hide_cursor
 dir="$(mktemp -d)"
-begin "Starting the runner"
+begin "Starting GitHub Actions Runner"
 remove_leftover_runners
 start_runner
-say "  $yes Started the runner"
 request_job
 follow_job
