@@ -25,8 +25,9 @@ final class GitHub {
     }
     private var needsYouToSetBusy = false
     private var isTokenRejected = false
-    /// A popup has told you that busy could not be set for the event you are in.
-    private var hasShownRestriction = false
+    /// The app could not set or clear busy by itself.
+    private var isChangeBlocked = false
+    private var isBlockUnseen = false
     private let accounts: Accounts
     private var client: GitHubClient?
     private var lastWork: Task<Void, Error>?
@@ -44,6 +45,11 @@ final class GitHub {
     var hasAccount: Bool { client != nil }
 
     var needsSignIn: Bool { hasAccount && isTokenRejected }
+
+    /// Until you open the menu, which shows the problem.
+    var hasUnseenBlock: Bool { hasAccount && isBlockUnseen }
+
+    func markBlockSeen() { isBlockUnseen = false }
 
     var isRequestingCode: Bool { signInTask != nil && signInCode == nil }
 
@@ -88,7 +94,8 @@ final class GitHub {
             if !hasAccount { calendarSync.isOn = true }
             client = GitHubClient(token: token, transport: Accounts.transport)
             isTokenRejected = false
-            hasShownRestriction = false
+            isChangeBlocked = false
+            isBlockUnseen = false
             status = nil
             needsYouToSetBusy = false
             problem = nil
@@ -143,7 +150,8 @@ final class GitHub {
                 try await setBusy(until: end, client)
             }
         } catch GitHubError.statusRestricted {
-            hasShownRestriction = true
+            // The popup for your click has told you.
+            isChangeBlocked = true
             throw GitHubError.statusRestricted
         }
     }
@@ -167,13 +175,9 @@ final class GitHub {
             } catch GitHubError.statusRestricted {
                 // Even reading the status is refused, which only matters when there is something to change.
                 let needsChange = isClearing || calendarSync.wantsBusy(accounts.allOutOfOffice, now: .now)
-                // It is tried again every minute, so only the first time shows a popup.
-                if needsChange, !hasShownRestriction {
-                    showAlert(
-                        "Calendar Notifier could not \(isClearing ? "clear" : "set") your GitHub status",
-                        GitHubError.statusRestricted.localizedDescription)
-                }
-                hasShownRestriction = needsChange
+                // It is tried again every minute, so only the first time counts as unseen.
+                isBlockUnseen = needsChange && (isBlockUnseen || !isChangeBlocked)
+                isChangeBlocked = needsChange
                 throw GitHubError.statusRestricted
             }
         }
@@ -218,7 +222,8 @@ final class GitHub {
             do {
                 try await work(client)
                 isTokenRejected = false
-                hasShownRestriction = false
+                isChangeBlocked = false
+                isBlockUnseen = false
                 problem = nil
                 accessProblem = nil
                 lastChecked = .now

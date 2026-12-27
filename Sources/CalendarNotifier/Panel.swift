@@ -35,6 +35,7 @@ struct Panel: View {
         }
         .onAppear {
             clock.refresh()
+            gitHub.markBlockSeen()
             shownRows.wrappedValue = optionalRows
         }
         .onChange(of: optionalRows) {
@@ -42,6 +43,8 @@ struct Panel: View {
             if !optionalRows.isRequestingCode { animate { shownRows.wrappedValue = optionalRows } }
         }
         .onDisappear {
+            // It may have happened while the menu was open.
+            gitHub.markBlockSeen()
             isManagingAccounts.wrappedValue = false
             showsMoreEvents.wrappedValue = false
         }
