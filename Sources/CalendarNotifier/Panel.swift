@@ -21,11 +21,14 @@ struct Panel: View {
     /// Follows `optionalRows` with an animation. Animating in place would not resize the window smoothly.
     private let shownRows = State<OptionalRows?>(initialValue: nil)
 
+    static let width: CGFloat = 350
+    static let margin: CGFloat = 16
+
     var body: some View {
         VStack(spacing: 0) {
-            header.padding([.horizontal, .top], 16)
+            header(headerState).padding([.horizontal, .top], Self.margin)
             ScrollView {
-                sections.padding(16)
+                sections.padding(Self.margin)
             }
             .scrollBounceBehavior(.basedOnSize)
             // With a mouse connected, the scroll bar would take up space and make the content narrower.
@@ -33,7 +36,7 @@ struct Panel: View {
             .frame(maxHeight: (NSScreen.main?.visibleFrame.height ?? 800) - 80)
             .fixedSize(horizontal: false, vertical: true)
         }
-        .frame(width: 350)
+        .frame(width: Self.width)
         .task {
             settings.refreshOpensAtLogin()
             await notifications.refreshPermission()
@@ -53,25 +56,31 @@ struct Panel: View {
         }
     }
 
-    private var header: some View {
+    private var headerState: HeaderState {
+        HeaderState(
+            announcement: updates.announcement, showsUpdatePill: showsUpdatePill, installStatus: updates.installStatus,
+            warningIcons: shownWarningIcons)
+    }
+
+    /// Everything in it keeps its full width. Otherwise the stack gives each side only a share of the space, and text
+    /// wraps even when there is room.
+    func header(_ state: HeaderState) -> some View {
         HStack {
-            title
+            title(state.announcement).fixedSize()
             Spacer()
             HStack(spacing: 0) {
-                updatePill
-                warningIcons
+                if state.showsUpdatePill { updatePill(state.installStatus) }
+                warningIcons(state.warningIcons)
             }
+            .fixedSize()
             // The app's usual animation does most of its change in the first moments, which makes a fade look like a jump.
-            .animation(reduceMotion ? nil : .easeInOut(duration: 0.35), value: showsUpdatePill)
-            .animation(reduceMotion ? nil : .easeInOut(duration: 0.35), value: updates.installStatus)
-            .animation(reduceMotion ? nil : .easeInOut(duration: 0.35), value: shownWarningIcons)
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.35), value: state)
             if isManagingAccounts.wrappedValue { doneButton } else { settingsMenu }
         }
     }
 
-    private var title: some View {
-        let announcement = updates.announcement
-        return ZStack(alignment: .leading) {
+    private func title(_ announcement: Updates.Announcement?) -> some View {
+        ZStack(alignment: .leading) {
             titleButton
                 .opacity(announcement == nil ? 1 : 0)
                 .allowsHitTesting(announcement == nil)
@@ -115,17 +124,13 @@ struct Panel: View {
         return sweepStart.wrappedValue == nil || hadUpdateBeforeSweep.wrappedValue
     }
 
-    private var updatePill: some View {
-        ZStack(alignment: .trailing) {
-            if showsUpdatePill {
-                updateButton(updates.installStatus)
-                    .clipShape(.capsule)
-                    .glassEffect(in: .capsule)
-                    .padding(.vertical, -6)
-                    // The round button beside it sticks out of its frame by this much.
-                    .padding(.trailing, 6)
-            }
-        }
+    private func updatePill(_ status: Updates.InstallStatus?) -> some View {
+        updateButton(status)
+            .clipShape(.capsule)
+            .glassEffect(in: .capsule)
+            .padding(.vertical, -6)
+            // The round button beside it sticks out of its frame by this much.
+            .padding(.trailing, 6)
     }
 
     private var shownWarningIcons: WarningIcons {
@@ -137,9 +142,8 @@ struct Panel: View {
     }
 
     /// What is left of the warnings at the top after you dismiss them, in the same order.
-    private var warningIcons: some View {
-        let icons = shownWarningIcons
-        return HStack(spacing: 6) {
+    private func warningIcons(_ icons: WarningIcons) -> some View {
+        HStack(spacing: 6) {
             if icons.hasNotificationsOff {
                 warningIcon("Notifications Are Off", color: .mutedRed, action: notifications.explainOff) {
                     Image(systemName: "bell.slash.fill").font(.system(size: 10, weight: .bold))
@@ -888,7 +892,14 @@ struct Panel: View {
     }
 }
 
-private struct WarningIcons: Equatable {
+struct HeaderState: Equatable {
+    var announcement: Updates.Announcement?
+    var showsUpdatePill = false
+    var installStatus: Updates.InstallStatus?
+    var warningIcons = WarningIcons()
+}
+
+struct WarningIcons: Equatable {
     var hasNotificationsOff = false
     var hasRestriction = false
     var recheckStatus: GitHub.RecheckStatus?

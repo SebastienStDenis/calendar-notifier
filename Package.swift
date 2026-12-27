@@ -8,5 +8,6 @@ let package = Package(
         .target(name: "NotifierCore"),
         .executableTarget(name: "CalendarNotifier", dependencies: ["NotifierCore"]),
         .testTarget(name: "NotifierCoreTests", dependencies: ["NotifierCore"]),
+        .testTarget(name: "CalendarNotifierTests", dependencies: ["CalendarNotifier"]),
     ]
 )
