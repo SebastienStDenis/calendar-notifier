@@ -81,8 +81,8 @@ struct Panel: View {
 
     private func title(_ announcement: Updates.Announcement?) -> some View {
         // One text is nearly gone before the other one shows, because two texts on top of each other look like a jump.
-        let leave = Animation.easeOut(duration: 0.1)
-        let arrive = Animation.easeOut(duration: 0.18).delay(0.07)
+        let leave = Animation.easeInOut(duration: 0.18)
+        let arrive = Animation.easeInOut(duration: 0.28).delay(0.14)
         return ZStack(alignment: .leading) {
             titleButton
                 .opacity(announcement == nil ? 1 : 0)
