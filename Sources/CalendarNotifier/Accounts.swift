@@ -29,7 +29,7 @@ final class Accounts {
     private var accessTokens: [String: GoogleAuth.AccessToken] = [:]
     private var expiredSignIns: Set<String> = []
     private var googleSignIn: GoogleSignIn?
-    private var isChecking = false
+    private var checkTask: Task<Void, Never>?
     private var shouldCheckAgain = false
     /// The same event can be on several calendars. One notification is enough.
     private var recentlyShown: [String: (calendar: String, date: Date)] = [:]
@@ -111,18 +111,19 @@ final class Accounts {
         try save(states[account])
     }
 
+    /// During another check, waits for it and for one more, which sees what changed since it started.
     func checkAll() async {
-        guard !isChecking else {
-            shouldCheckAgain = true
-            return
+        shouldCheckAgain = true
+        let task = checkTask ?? Task {
+            defer { checkTask = nil }
+            while shouldCheckAgain {
+                shouldCheckAgain = false
+                recentlyShown = recentlyShown.filter { $0.value.date > .now - 180 }
+                for state in states { await check(state.email) }
+            }
         }
-        isChecking = true
-        defer { isChecking = false }
-        repeat {
-            shouldCheckAgain = false
-            recentlyShown = recentlyShown.filter { $0.value.date > .now - 180 }
-            for state in states { await check(state.email) }
-        } while shouldCheckAgain
+        checkTask = task
+        await task.value
     }
 
     func showTest() async -> Bool {
