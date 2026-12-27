@@ -90,7 +90,14 @@ struct Panel: View {
                 .allowsHitTesting(announcement == nil)
                 .accessibilityHidden(announcement != nil)
             if let announcement {
-                announcementLabel(announcement).transition(reduceMotion ? .opacity : AnyTransition(SlideFromRight()))
+                // The text starts where the title does, and uncovers the check mark as it moves aside.
+                checkmark(lineWidth: 1.4)
+                    .accessibilityHidden(true)
+                    .transition(reduceMotion ? .opacity : AnyTransition(Uncover()))
+                Text(announcement.text)
+                    .font(.headline.weight(.regular))
+                    .padding(.leading, 20)
+                    .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(x: -20)))
             }
         }
         .animation(announcement == nil ? leave : arrive, value: announcement)
@@ -110,16 +117,6 @@ struct Panel: View {
         .help("Refresh")
         .accessibilityHint("Refreshes your calendars and GitHub status, and checks for an update")
         .accessibilityValue(sweepStart.wrappedValue == nil ? "" : updates.isChecking ? "Checking for Update" : "Refreshing")
-    }
-
-    /// Takes the place of the title for a few seconds.
-    private func announcementLabel(_ announcement: Updates.Announcement) -> some View {
-        HStack(spacing: 8) {
-            checkmark(lineWidth: 1.4).accessibilityHidden(true)
-            Text(announcement.text).font(.headline.weight(.regular)).fixedSize()
-        }
-        .frame(height: 28)
-        .padding(.vertical, -6)
     }
 
     private var showsUpdatePill: Bool {
@@ -1039,21 +1036,13 @@ private struct SweepingText: View {
     }
 }
 
-/// Fades in an announcement as it moves a little to the left, which uncovers its check mark. Leaves the same way.
-private struct SlideFromRight: Transition {
+/// Fades in from left to right.
+private struct Uncover: Transition {
     func body(content: Content, phase: TransitionPhase) -> some View {
         content
-            .mask {
-                HStack(spacing: 0) {
-                    // As wide as the check mark, with room for the ends of its line.
-                    Rectangle().frame(width: 16).scaleEffect(x: phase.isIdentity ? 1 : 0, anchor: .leading)
-                    Rectangle()
-                }
-                .padding(.horizontal, -2)
-                .padding(.vertical, -6)
-            }
+            // With room for the ends of the check mark's line.
+            .mask { Rectangle().scaleEffect(x: phase.isIdentity ? 1 : 0, anchor: .leading).padding(-2) }
             .opacity(phase.isIdentity ? 1 : 0)
-            .offset(x: phase.isIdentity ? 0 : 10)
     }
 }
 
