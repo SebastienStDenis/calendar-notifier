@@ -37,7 +37,6 @@ struct Panel: View {
         .task { await updates.announceUpdate() }
         .onAppear {
             clock.refresh()
-            gitHub.markRestrictionSeen()
             shownRows.wrappedValue = optionalRows
         }
         .onChange(of: optionalRows) {
@@ -45,8 +44,6 @@ struct Panel: View {
             if !optionalRows.isRequestingCode { animate { shownRows.wrappedValue = optionalRows } }
         }
         .onDisappear {
-            // It may have happened while the menu was open.
-            gitHub.markRestrictionSeen()
             isManagingAccounts.wrappedValue = false
             showsMoreEvents.wrappedValue = false
         }
@@ -247,7 +244,8 @@ struct Panel: View {
         OptionalRows(
             agenda: Agenda(accounts.upcomingEvents, now: clock.now),
             needsPermission: !notifications.isAllowed, isRequestingCode: gitHub.isRequestingCode, signInCode: gitHub.signInCode,
-            hasGitHub: gitHub.hasAccount, isBusy: gitHub.isBusy, offersBusy: gitHub.offersBusy)
+            hasGitHub: gitHub.hasAccount, isBusy: gitHub.isBusy, offersBusy: gitHub.offersBusy,
+            explainsRestriction: gitHub.explainsRestriction)
     }
 
     private func section(_ title: String, @ViewBuilder content: () -> some View) -> some View {
@@ -546,9 +544,34 @@ struct Panel: View {
             .overlay(alignment: .leading) {
                 roundIcon("minus", "Remove \(name)", isShown: isManaging, action: remove)
             }
+            if id == Self.gitHubID {
+                restrictionMessage
+                    .unfolded((shownRows.wrappedValue ?? optionalRows).explainsRestriction && !isManaging)
+            }
             VStack(alignment: .leading, spacing: 0, content: content)
                 .unfolded(!isManaging && !isCollapsed)
         }
+    }
+
+    private var restrictionMessage: some View {
+        var link = AttributedString("Clear it on GitHub")
+        link.link = gitHub.profileURL
+        link.swiftUI.underlineStyle = .single
+        let text = AttributedString((GitHubError.statusRestricted.explanation ?? "") + " ") + link + AttributedString(".")
+        return HStack(alignment: .top, spacing: 4) {
+            Text(text)
+                .font(.callout)
+                .foregroundStyle(Color.mutedYellow(in: colorScheme))
+                .tint(.mutedYellow(in: colorScheme))
+                .padding(.vertical, 4)
+            Spacer(minLength: 0)
+            closeButton("Dismiss", action: gitHub.dismissRestriction)
+        }
+        .padding(.leading, 10)
+        .padding([.trailing, .vertical], 4)
+        .background(Color.yellowTint(in: colorScheme), in: .rect(cornerRadius: 10))
+        .padding(.top, 2)
+        .padding(.bottom, 4)
     }
 
     private func recheckProgress(_ status: GitHub.RecheckStatus) -> some View {
@@ -667,7 +690,7 @@ struct Panel: View {
     }
 
     private func toggleGitHubSync() {
-        attempt("Calendar Notifier could not sync your GitHub status") { try await gitHub.toggleSync() }
+        Task.immediate { await gitHub.toggleSync() }
     }
 
     private func setBusy() {
@@ -683,16 +706,7 @@ struct Panel: View {
     }
 
     private func recheckGitHub() {
-        attempt(Self.noAccessTitle) { try await gitHub.recheck() }
-    }
-
-    private static let noAccessTitle = "Calendar Notifier could not access your GitHub status"
-
-    private func showRestrictedStatus() {
-        showAlert(
-            Self.noAccessTitle,
-            GitHubError.statusRestricted.explanation ?? Self.connectionAdvice,
-            link: ("Open GitHub", gitHub.profileURL))
+        attempt("Calendar Notifier could not access your GitHub status") { try await gitHub.recheck() }
     }
 
     private func openGitHub(copying code: String) {
@@ -706,7 +720,9 @@ struct Panel: View {
 
     private func attempt(_ failure: String, _ work: @escaping () async throws -> Void) {
         Task.immediate {
-            do { try await work() } catch GitHubError.statusRestricted { showRestrictedStatus() } catch {
+            do { try await work() } catch GitHubError.statusRestricted {
+                // The account shows a message for it.
+            } catch {
                 Log.failure("do what you clicked for GitHub", error)
                 showAlert(failure, error.explanation ?? Self.connectionAdvice)
             }
@@ -772,6 +788,7 @@ private struct OptionalRows: Equatable {
     let hasGitHub: Bool
     let isBusy: Bool
     let offersBusy: Bool
+    let explainsRestriction: Bool
 }
 
 private struct CheckRow: View {
