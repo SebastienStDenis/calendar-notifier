@@ -497,38 +497,26 @@ struct Panel: View {
         _ text: String, button: String, color: Color, tint: Color, action: @escaping () -> Void,
         dismiss: @escaping () -> Void
     ) -> some View {
-        let message = Text(text)
-            .font(.callout)
-            .foregroundStyle(color)
-            .fixedSize(horizontal: false, vertical: true)
-            .padding(.vertical, 4)
-        let actionButton = Button {
-            action()
-            dismiss()
-        } label: {
-            Text(button)
-                .font(.subheadline.weight(.medium))
+        HStack(spacing: 4) {
+            Text(text)
+                .font(.callout)
                 .foregroundStyle(color)
-                .fixedSize()
-                .padding(.horizontal, 10)
-                .frame(height: 24)
-                .background(tint, in: .capsule)
-        }
-        .buttonStyle(HoverButtonStyle(shape: AnyShape(.capsule)))
-        return HStack(alignment: .top, spacing: 4) {
-            // The button goes below a text that needs more than one line.
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 4) {
-                    message
-                    Spacer(minLength: 0)
-                    actionButton
-                }
-                VStack(alignment: .leading, spacing: 4) {
-                    message
-                    actionButton.padding(.bottom, 6)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.vertical, 4)
+            Spacer(minLength: 0)
+            Button {
+                action()
+                dismiss()
+            } label: {
+                Text(button)
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(color)
+                    .fixedSize()
+                    .padding(.horizontal, 10)
+                    .frame(height: 24)
+                    .background(tint, in: .capsule)
             }
+            .buttonStyle(HoverButtonStyle(shape: AnyShape(.capsule)))
             closeButton("Dismiss", action: dismiss)
         }
         .padding(.leading, 12)
@@ -1073,9 +1061,9 @@ extension Color {
     static func mutedYellow(in scheme: ColorScheme) -> Color {
         scheme == .dark ? Color(red: 1, green: 0.87, blue: 0.34) : Color(red: 0.48, green: 0.36, blue: 0)
     }
-    /// As faint as the red, it would look beige in light mode.
+    /// Stronger than the red in light mode, where it would look beige otherwise.
     static func yellowTint(in scheme: ColorScheme) -> Color {
-        Color(red: 1, green: 0.84, blue: 0).opacity(scheme == .dark ? 0.15 : 0.45)
+        scheme == .dark ? Color(red: 1, green: 0.84, blue: 0).opacity(0.15) : Color(red: 1, green: 0.88, blue: 0).opacity(0.28)
     }
     static let busyOrange = Color.orange.mix(with: .primary, by: 0.4)
 
