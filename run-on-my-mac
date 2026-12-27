@@ -4,7 +4,7 @@
 # The repo is public, so the runner takes a single job, chosen by a random label that is only published once the
 # runner is already waiting for it, and refuses any job other than the one asked for.
 #
-# It says which tools are missing, and only downloads GitHub's runner after asking.
+# It says which tools are missing, and only downloads GitHub Actions Runner after asking.
 set -euo pipefail
 
 repo="SebastienStDenis/calendar-notifier"
@@ -119,8 +119,16 @@ draw() {
       view+="$line$end"
       ((count += 1))
     done <<<"$steps"
-    view+="$end  $(job_progress)$end$end  $dim$(fit "Keep this Mac awake. Ctrl-C stops the job and gives it back to GitHub." $((columns - 3)))$plain$end"
-    ((count += 4))
+    view+="$end  $(job_progress)$end$end"
+    ((count += 3))
+  fi
+  if [[ -n "$run_id" ]]; then
+    view+="  $dim$(job_link)$plain$end"
+    ((count += 1))
+  fi
+  if [[ -n "$job_started" ]]; then
+    view+="  $dim$(fit "Keep this Mac awake. Ctrl-C stops the job and gives it back to GitHub." $((columns - 3)))$plain$end"
+    ((count += 1))
   fi
   ((drawn == 0)) || printf '\033[%dA' "$drawn"
   printf '%s\033[J' "$view"
@@ -160,6 +168,10 @@ fail() {
   erase
   echo "  $no $*" >&2
   exit 1
+}
+
+job_link() {
+  printf 'https://github.com/%s/actions/runs/%s' "$repo" "$run_id"
 }
 
 run_status() {
@@ -232,6 +244,7 @@ cleanup() {
       gh api --silent -X POST "$api/actions/runs/$run_id/cancel" 2>/dev/null
       wait_until_completed "$run_id" || gh api --silent -X POST "$api/actions/runs/$run_id/force-cancel" 2>/dev/null
     fi
+    [[ -z "$run_id" ]] || say "  $none Stopped this Mac's job: $(job_link)"
   fi
   # GitHub's run is only canceled once the new one exists.
   if [[ -n "$replaced" && -z "$finished" && -n "$run_id" ]]; then
@@ -306,7 +319,7 @@ check_gh() {
 check_runner() {
   local arch tag="" name=""
   if [[ -z "$me" ]]; then
-    report+="  $none GitHub's runner, checked once gh works"$'\n'
+    report+="  $none GitHub Actions Runner, checked once gh works"$'\n'
     return
   fi
   case "$(uname -m)" in
@@ -317,23 +330,23 @@ check_runner() {
     | select(.name | test(\"^actions-runner-osx-$arch-[0-9.]+\\\\.tar\\\\.gz\$\"))
     | [\$tag, .name, .digest, .size, .browser_download_url] | join(\" \")" 2>/dev/null)" || true
   if [[ -z "$name" || "$digest" != sha256:* ]]; then
-    need "GitHub's runner could not be looked up. Try again in a moment."
+    need "GitHub Actions Runner could not be looked up. Try again in a moment."
     return
   fi
   archive="$folder/$name"
   if [[ ! -f "$archive" ]]; then
     if compgen -G "$folder/actions-runner-osx-*.tar.gz" >/dev/null; then
-      runner_problem="GitHub's runner is out of date"
+      runner_problem="GitHub Actions Runner is out of date"
     else
-      runner_problem="GitHub's runner isn't downloaded yet"
+      runner_problem="GitHub Actions Runner isn't downloaded yet"
     fi
   elif ! matches_digest "$archive"; then
-    runner_problem="GitHub's runner is damaged"
+    runner_problem="GitHub Actions Runner is damaged"
   fi
   if [[ -n "$runner_problem" ]]; then
     report+="  $none $runner_problem"$'\n'
   else
-    have "GitHub's runner ${tag#v}"
+    have "GitHub Actions Runner ${tag#v}"
   fi
 }
 
@@ -344,8 +357,8 @@ matches_digest() {
 download_runner() {
   local answer="" got megabytes=$(((size + 999999) / 1000000))
   [[ -t 0 && -t 1 ]] || fail "$runner_problem. Run this in a terminal to download it."
-  echo "  ${dim}Saves to ~${folder#"$HOME"}, one version at a time$plain"
-  read -r -p "  Download GitHub's runner ($megabytes MB)? [y/N] " answer || echo
+  echo "  ${dim}Saves to ~${folder#"$HOME"}$plain"
+  read -r -p "  Download GitHub Actions Runner ($megabytes MB)? [y/N] " answer || echo
   case "$answer" in
     [yY] | [yY][eE][sS]) ;;
     *)
@@ -360,19 +373,19 @@ download_runner() {
   [[ -z "$live" ]] || printf '\033[?25l'
   curl -fsSL -o "$archive.part" "$url" &
   download_pid=$!
-  begin "Downloading GitHub's runner"
+  begin "Downloading GitHub Actions Runner"
   while kill -0 "$download_pid" 2>/dev/null; do
     got="$(wc -c 2>/dev/null <"$archive.part" || echo 0)"
     progress="$(bar "$got" "$size")  $((got / 1000000)) of $megabytes MB"
     pause 1
   done
   progress=""
-  wait "$download_pid" || fail "GitHub's runner could not be downloaded."
+  wait "$download_pid" || fail "GitHub Actions Runner could not be downloaded."
   matches_digest "$archive.part" || fail "The download doesn't match GitHub's checksum, so it was deleted. Try again."
   rm -f "$folder"/actions-runner-osx-*.tar.gz
   mv "$archive.part" "$archive"
   download_pid=""
-  say "  $yes Downloaded GitHub's runner"
+  say "  $yes Downloaded GitHub Actions Runner"
 }
 
 show_report() {
@@ -410,6 +423,7 @@ check_pull_request() {
   done
   echo
   echo "  ${bold}Pull request $target$plain  $(fit "$title" $((columns - 22)))"
+  echo "  ${dim}https://github.com/$repo/pull/$target$plain"
   echo
   [[ "$state" == open ]] || fail "Pull request $target is not open."
   [[ "$source" == "$repo" ]] || fail "Pull request $target comes from another repo, so its code should not run on your Mac."
@@ -532,12 +546,16 @@ show_failed_log() {
 }
 
 follow_job() {
-  local asked=$SECONDS stopped="" status="" conclusion="" took link
+  local asked=$SECONDS stopped="" status="" conclusion="" link_said="" took
   poll_job &
   poller_pid=$!
   while :; do
     if [[ -f "$dir/job" ]]; then
       { read -r run_id status conclusion && steps="$(cat)"; } <"$dir/job" || true
+      if [[ -z "$live" && -z "$link_said" ]]; then
+        link_said=1
+        echo "  $(job_link)"
+      fi
     fi
     if [[ -z "$job_started" && -f "$dir/started" ]]; then
       job_started=$SECONDS
@@ -555,9 +573,8 @@ follow_job() {
     pause 1
   done
 
-  link="https://github.com/$repo/actions/runs/$run_id"
-  [[ "$conclusion" != cancelled ]] || fail "The job was canceled: $link"
-  [[ -f "$dir/started" ]] || fail "The job did not run on this Mac: $link"
+  [[ "$conclusion" != cancelled ]] || fail "The job was canceled."
+  [[ -f "$dir/started" ]] || fail "The job did not run on this Mac."
   finished=1
   took=$((SECONDS - ${job_started:-$SECONDS}))
   if [[ -n "$live" ]]; then
@@ -568,12 +585,12 @@ follow_job() {
     echo "$took" >"$folder/last-time" || true
     echo
     echo "  $yes $bold${green}Passed$plain in $(duration "$took")"
-    echo "    $dim$link$plain"
+    echo "    $dim$(job_link)$plain"
   else
     show_failed_log
     echo
     echo "  $no $bold${red}Failed$plain after $(duration "$took")"
-    echo "    $dim$link$plain"
+    echo "    $dim$(job_link)$plain"
     exit 1
   fi
 }
