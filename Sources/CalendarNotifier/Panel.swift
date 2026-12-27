@@ -92,15 +92,19 @@ struct Panel: View {
 
     private func checkProgress(_ status: Updates.CheckStatus) -> some View {
         let isDone = status == .upToDate
-        return ZStack {
+        return spinnerOrCheckmark(isDone: isDone)
+            .frame(width: 28, height: 28)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(isDone ? "Up to Date" : "Checking for Update")
+    }
+
+    private func spinnerOrCheckmark(isDone: Bool) -> some View {
+        ZStack {
             ProgressView()
                 .controlSize(.small)
                 .opacity(isDone ? 0 : 1)
             pillCheckmark.opacity(isDone ? 1 : 0)
         }
-        .frame(width: 28, height: 28)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(isDone ? "Up to Date" : "Checking for Update")
     }
 
     private func updatedLabel(_ version: String) -> some View {
@@ -460,7 +464,7 @@ struct Panel: View {
         accountEntry(
             Self.gitHubID, name: gitHub.accountName ?? "GitHub", icon: Self.gitHubIcon, iconLabel: "GitHub",
             needsSignIn: gitHub.needsSignIn, hasWarning: gitHub.isStatusRestricted,
-            signIn: connectGitHub, showWarning: showRestrictedStatus, remove: disconnectGitHub
+            recheckStatus: gitHub.recheckStatus, signIn: connectGitHub, recheck: recheckGitHub, remove: disconnectGitHub
         ) {
             CheckRow(name: "Sync Busy Status From Calendar OOO", isOn: gitHub.isSyncOn, toggle: toggleGitHubSync)
             statusLine(gitHub.problem, lastChecked: gitHub.lastChecked)
@@ -482,8 +486,8 @@ struct Panel: View {
 
     private func accountEntry(
         _ id: String, name: String, icon: NSImage, iconLabel: String, needsSignIn: Bool, hasWarning: Bool = false,
-        signIn: @escaping () -> Void, showWarning: @escaping () -> Void = {}, remove: @escaping () -> Void,
-        @ViewBuilder content: () -> some View
+        recheckStatus: GitHub.RecheckStatus? = nil, signIn: @escaping () -> Void, recheck: @escaping () -> Void = {},
+        remove: @escaping () -> Void, @ViewBuilder content: () -> some View
     ) -> some View {
         let isManaging = isManagingAccounts.wrappedValue
         let isCollapsed = settings.collapsedAccounts.contains(id)
@@ -505,7 +509,7 @@ struct Panel: View {
                     Spacer(minLength: 0)
                 }
                 .padding(6)
-                .padding(.trailing, needsSignIn || hasWarning ? 26 : 0)
+                .padding(.trailing, needsSignIn || hasWarning || recheckStatus != nil ? 26 : 0)
             }
             .buttonStyle(HoverButtonStyle(highlight: .clear))
             .disabled(isManaging)
@@ -514,9 +518,13 @@ struct Panel: View {
                 roundIcon("arrow.clockwise", "Sign In Again", isShown: needsSignIn && !isManaging, action: signIn)
             }
             .overlay(alignment: .trailing) {
-                roundIcon(
-                    "exclamationmark", "Show Problem", isWarning: true,
-                    isShown: hasWarning && !needsSignIn && !isManaging, action: showWarning)
+                ZStack {
+                    roundIcon(
+                        "exclamationmark", "Show Problem", isWarning: true,
+                        isShown: hasWarning && recheckStatus == nil && !needsSignIn && !isManaging, action: recheck)
+                    if let recheckStatus, !needsSignIn, !isManaging { recheckProgress(recheckStatus) }
+                }
+                .animation(reduceMotion ? nil : .easeInOut(duration: 0.35), value: recheckStatus)
             }
             .overlay(alignment: .leading) {
                 roundIcon("minus", "Remove \(name)", isShown: isManaging, action: remove)
@@ -524,6 +532,18 @@ struct Panel: View {
             VStack(alignment: .leading, spacing: 0, content: content)
                 .unfolded(!isManaging && !isCollapsed)
         }
+    }
+
+    private func recheckProgress(_ status: GitHub.RecheckStatus) -> some View {
+        let isDone = status == .worked
+        return spinnerOrCheckmark(isDone: isDone)
+            .frame(width: 20, height: 20)
+            .padding(.horizontal, 5)
+            // A second click would otherwise collapse the account below.
+            .contentShape(.rect)
+            .onTapGesture {}
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(isDone ? "GitHub Status Checked" : "Checking GitHub Status")
     }
 
     private func roundIcon(
@@ -541,7 +561,8 @@ struct Panel: View {
         .buttonStyle(HoverButtonStyle(shape: AnyShape(.circle)))
         .help(label)
         .padding(.horizontal, 5)
-        .scaleEffect(isShown ? 1 : 0.5)
+        // The warning only fades, because the spinner takes its place.
+        .scaleEffect(isShown || isWarning ? 1 : 0.5)
         .opacity(isShown ? 1 : 0)
         .disabled(!isShown)
         .allowsHitTesting(isShown)
@@ -644,9 +665,15 @@ struct Panel: View {
         attempt("Could not connect to GitHub") { try await gitHub.connect() }
     }
 
+    private func recheckGitHub() {
+        attempt(Self.noAccessTitle) { try await gitHub.recheck() }
+    }
+
+    private static let noAccessTitle = "Calendar Notifier could not access your GitHub status"
+
     private func showRestrictedStatus() {
         showAlert(
-            "Calendar Notifier could not access your GitHub status",
+            Self.noAccessTitle,
             GitHubError.statusRestricted.explanation ?? Self.connectionAdvice,
             link: ("Open GitHub", gitHub.profileURL))
     }

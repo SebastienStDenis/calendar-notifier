@@ -10,6 +10,7 @@ final class GitHub {
     private(set) var problem: CheckProblem?
     /// The status is scoped to an organization that blocks the app. Stays set until a check works.
     private(set) var isStatusRestricted = false
+    private(set) var recheckStatus: RecheckStatus?
     private(set) var lastChecked: Date?
 
     private(set) var accountName = UserDefaults.standard.string(forKey: "gitHubAccountName") {
@@ -23,6 +24,9 @@ final class GitHub {
             }
         }
     }
+    /// The progress of the check that a click on the warning starts.
+    enum RecheckStatus { case checking, worked }
+
     private var needsYouToSetBusy = false
     private var isTokenRejected = false
     private var isRestrictionUnseen = false
@@ -155,6 +159,22 @@ final class GitHub {
     }
 
     func sync() async { try? await followCalendar(isAutomatic: true) }
+
+    /// For the warning, which may be out of date.
+    func recheck() async throws {
+        guard recheckStatus == nil else { return }
+        recheckStatus = .checking
+        defer { recheckStatus = nil }
+        // Most checks are so quick that the spinner would only flash.
+        async let minimumTime: Void = Task.sleep(for: .seconds(0.8))
+        do { try await followCalendar(isAutomatic: false) } catch {
+            try? await minimumTime
+            throw error
+        }
+        try await minimumTime
+        recheckStatus = .worked
+        try await Task.sleep(for: .seconds(1.5))
+    }
 
     /// Only a restricted status needs a popup. The account shows other problems.
     private func syncAfterClick() async throws {
