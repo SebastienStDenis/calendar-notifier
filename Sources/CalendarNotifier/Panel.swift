@@ -482,41 +482,54 @@ struct Panel: View {
 
     private var notificationsOffWarning: some View {
         warning(
-            "Notifications are off", button: "Open Settings", color: .mutedRed, tint: .red.opacity(0.15),
-            action: openNotificationSettings, dismiss: notifications.dismissOff)
+            "Notifications are off", color: .mutedRed, tint: .red.opacity(0.15), dismiss: notifications.dismissOff
+        ) {
+            Button {
+                openNotificationSettings()
+                notifications.dismissOff()
+            } label: {
+                Text("Open Settings")
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(Color.mutedRed)
+                    .padding(.horizontal, 10)
+                    .frame(height: 24)
+                    .background(.red.opacity(0.15), in: .capsule)
+            }
+            .buttonStyle(HoverButtonStyle(shape: AnyShape(.capsule)))
+        }
     }
 
     private var restrictionWarning: some View {
-        warning(
-            GitHubError.statusRestricted.explanation ?? "", button: "Open GitHub",
-            color: .mutedYellow(in: colorScheme), tint: .yellowTint(in: colorScheme),
-            action: { NSWorkspace.shared.open(gitHub.profileURL) }, dismiss: gitHub.dismissRestriction)
+        var link = AttributedString("Clear it on GitHub")
+        link.link = gitHub.profileURL
+        link.swiftUI.underlineStyle = .single
+        let text = AttributedString((GitHubError.statusRestricted.explanation ?? "") + " ") + link + AttributedString(".")
+        return warning(
+            text, color: .mutedYellow(in: colorScheme), tint: .yellowTint(in: colorScheme),
+            dismiss: gitHub.dismissRestriction
+        ) {}
+            .environment(\.openURL, OpenURLAction { _ in
+                gitHub.dismissRestriction()
+                return .systemAction
+            })
     }
 
     private func warning(
-        _ text: String, button: String, color: Color, tint: Color, action: @escaping () -> Void,
-        dismiss: @escaping () -> Void
+        _ text: AttributedString, color: Color, tint: Color, dismiss: @escaping () -> Void,
+        @ViewBuilder button: () -> some View
     ) -> some View {
-        HStack(spacing: 4) {
-            Text(text)
-                .font(.callout)
-                .foregroundStyle(color)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.vertical, 4)
-            Spacer(minLength: 0)
-            Button {
-                action()
-                dismiss()
-            } label: {
-                Text(button)
-                    .font(.subheadline.weight(.medium))
+        HStack(alignment: .top, spacing: 4) {
+            HStack(spacing: 4) {
+                Text(text)
+                    .font(.callout)
                     .foregroundStyle(color)
-                    .fixedSize()
-                    .padding(.horizontal, 10)
-                    .frame(height: 24)
-                    .background(tint, in: .capsule)
+                    .tint(color)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.vertical, 4)
+                Spacer(minLength: 0)
+                button()
             }
-            .buttonStyle(HoverButtonStyle(shape: AnyShape(.capsule)))
+            .frame(minHeight: 24)
             closeButton("Dismiss", action: dismiss)
         }
         .padding(.leading, 12)
