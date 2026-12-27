@@ -601,11 +601,11 @@ struct Panel: View {
     }
 
     private func setBusy() {
-        attempt("Could not set your GitHub status") { try await gitHub.setBusy() }
+        attempt("Calendar Notifier could not set your GitHub status") { try await gitHub.setBusy() }
     }
 
     private func clearBusy() {
-        attempt("Could not clear your GitHub status") { try await gitHub.clear() }
+        attempt("Calendar Notifier could not clear your GitHub status") { try await gitHub.clear() }
     }
 
     private func connectGitHub() {

@@ -151,27 +151,30 @@ final class GitHub {
     func sync() async {
         if let end = status?.end, end <= .now { status = nil }
         try? await run { [self] client in
-            do { try await followCalendar(client) } catch GitHubError.statusRestricted {
+            var action = "check"
+            do {
+                let current = try await client.status(now: .now)
+                status = current
+                let step = calendarSync.nextStep(
+                    status: current, events: accounts.allOutOfOffice, isComplete: accounts.haveOutOfOffice, now: .now)
+                switch step {
+                case .setBusy(let end):
+                    action = "set"
+                    try await setBusy(until: end, client)
+                case .clear:
+                    action = "clear"
+                    try await clear(client)
+                case nil: break
+                }
+            } catch GitHubError.statusRestricted {
                 // It is tried again every minute, so only the first time shows a popup.
                 if !isStatusRestricted {
-                    showAlert("Could not update your GitHub status", GitHubError.statusRestricted.localizedDescription)
+                    showAlert(
+                        "Calendar Notifier could not \(action) your GitHub status",
+                        GitHubError.statusRestricted.localizedDescription)
                 }
                 throw GitHubError.statusRestricted
             }
-        }
-    }
-
-    private func followCalendar(_ client: GitHubClient) async throws {
-        let current = try await client.status(now: .now)
-        status = current
-        let step = calendarSync.nextStep(
-            status: current, events: accounts.allOutOfOffice, isComplete: accounts.haveOutOfOffice, now: .now)
-        switch step {
-        case .setBusy(let end):
-            try await setBusy(until: end, client)
-        case .clear:
-            try await clear(client)
-        case nil: break
         }
     }
 
