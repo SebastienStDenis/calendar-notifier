@@ -42,7 +42,7 @@ if [[ "$(locale charmap 2>/dev/null)" == UTF-8 ]]; then
 else
   yes="+" no="x" none="-" full="#" empty="." more="..." queued="o" active="*" pointer=">" arrows="Up and Down" back="<-" spinner=("|" "/" "-" "\\")
 fi
-[[ -z "$view_folder" ]] || spinner=($'\001') # The list fills it in, so that it turns even while this waits for GitHub.
+[[ -z "$view_folder" ]] || spinner=($'\005') # The list fills it in, so that it turns even while this waits for GitHub.
 yes="$green$yes$plain" no="$red$no$plain" none="$dim$none$plain"
 
 phase=""       # What is happening now, shown next to the spinner.
@@ -921,10 +921,10 @@ draw_job() {
     keys="$back Return to list, Ctrl-C to stop"
   fi
   ((total <= room)) || keys+=", $arrows to scroll"
-  [[ "$text" == *[![:space:]]* ]] || text=$'\n  \001 Checking this Mac'
+  [[ "$text" == *[![:space:]]* ]] || text=$'\n  \005 Checking this Mac'
   gap="$end"
   ((start > 1)) || gap="" # The first line is already empty.
-  show_frame "$end  $dim$keys$plain$end$gap$(sed -n "$start,$((start + room - 1))p" <<<"$text" | sed $'s/$/\033[K/; s/\001/'"${spinner[frame % ${#spinner[@]}]}/")$end$question"$'\033[K'
+  show_frame "$end  $dim$keys$plain$end$gap$(sed -n "$start,$((start + room - 1))p" <<<"$text" | sed $'s/$/\033[K/; s/\005/'"${spinner[frame % ${#spinner[@]}]}/")$end$question"$'\033[K'
   frame=$((frame + 1))
 }
 
