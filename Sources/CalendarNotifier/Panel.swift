@@ -647,7 +647,8 @@ struct Panel: View {
     private func showRestrictedStatus() {
         showAlert(
             "Calendar Notifier could not access your GitHub status",
-            GitHubError.statusRestricted.explanation ?? Self.connectionAdvice)
+            GitHubError.statusRestricted.explanation ?? Self.connectionAdvice,
+            link: ("Open GitHub", gitHub.profileURL))
     }
 
     private func openGitHub(copying code: String) {

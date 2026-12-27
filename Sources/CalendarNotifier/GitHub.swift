@@ -49,6 +49,12 @@ final class GitHub {
 
     func markRestrictionSeen() { isRestrictionUnseen = false }
 
+    /// Where you can clear the status. Without the name, the home page has a menu for it.
+    var profileURL: URL {
+        let home = URL(string: "https://github.com")!
+        return accountName.map { home.appending(path: $0) } ?? home
+    }
+
     var isRequestingCode: Bool { signInTask != nil && signInCode == nil }
 
     var isBusy: Bool { hasAccount && status?.isBusy == true }
