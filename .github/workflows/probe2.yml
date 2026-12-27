@@ -1,0 +1,21 @@
+name: Probe steps
+on:
+  push:
+    branches: [claude/project-thread-oytmmx]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: sleep 12
+      - run: sleep 11; echo two lines
+      - name: Show the runner's own log
+        if: always()
+        run: |
+          sleep 5
+          f=$(sudo find / -name 'Worker_*.log' -not -path '/proc/*' 2>/dev/null | head -1); echo "$f"; ls -la "$(dirname "$f")" "$(dirname "$f")"/pages | head -20
+          sudo grep -nE 'StepsRunner|JobExtension|Job message|DisplayName|displayName|TimelineRecord|"steps"' "$f" | cut -c1-230 | head -90
+      - run: exit 3
+      - run: echo skipped
