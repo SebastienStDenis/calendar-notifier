@@ -294,6 +294,16 @@ func turningOffBusySetElsewhereSkipsTheCurrentEvent(status: GitHubStatus?) {
     }
 }
 
+@Test func explainsAStatusScopedToAnOrganization() async throws {
+    let message = "Although you appear to have the correct authorization credentials, the `octo-org` organization has "
+        + "enabled OAuth App access restrictions, meaning that data access to third-parties is limited."
+    let body = #"{"data":null,"errors":[{"type":"FORBIDDEN","message":"\#(message)"}]}"#
+    do {
+        try await GitHubClient(token: "t") { _ in (Data(body.utf8), 200) }.clear()
+        Issue.record("Expected an error")
+    } catch GitHubError.statusRestricted {}
+}
+
 @Test func readsAllPagesOfOutOfOfficeEvents() async throws {
     let sync = CalendarSync { request in
         let query = URLComponents(url: request.url!, resolvingAgainstBaseURL: false)!.queryItems!

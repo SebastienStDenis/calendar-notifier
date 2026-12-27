@@ -21,11 +21,15 @@ public struct GitHubStatus: Equatable, Sendable {
 
 public enum GitHubError: Error, LocalizedError {
     case tokenRejected
+    /// The status is only shown to an organization that doesn't let the app in.
+    case statusRestricted
     case failed(String)
 
     public var errorDescription: String? {
         switch self {
         case .tokenRejected: return "GitHub did not accept the sign-in. Sign in to GitHub again."
+        case .statusRestricted:
+            return "Your status is scoped to an organization. Clear it on GitHub first so the app can update it."
         case .failed(let reason): return "GitHub had a problem: \(reason)"
         }
     }
@@ -108,7 +112,10 @@ public struct GitHubClient: Sendable {
         guard status == 200 else { throw GitHubError.failed("error \(status)") }
         let response = try JSONDecoder().decode(Response.self, from: data)
         if let failure = response.errors?.first {
-            throw failure.type == "INSUFFICIENT_SCOPES" ? GitHubError.tokenRejected : .failed(failure.message)
+            if failure.type == "INSUFFICIENT_SCOPES" { throw GitHubError.tokenRejected }
+            // The type is the same as for other refusals, so only the message tells.
+            if failure.message.contains("OAuth App access restrictions") { throw GitHubError.statusRestricted }
+            throw GitHubError.failed(failure.message)
         }
         return response.data
     }
