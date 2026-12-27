@@ -8,8 +8,8 @@ final class GitHub {
     /// The code to enter on GitHub while connecting.
     private(set) var signInCode: String?
     private(set) var problem: String?
-    /// Why the last check or change failed, unless you need to sign in again. The status may be out of date.
-    private(set) var accessProblem: String?
+    /// The status is scoped to an organization that blocks the app. Stays set until a check works.
+    private(set) var isStatusRestricted = false
     private(set) var lastChecked: Date?
 
     private(set) var accountName = UserDefaults.standard.string(forKey: "gitHubAccountName") {
@@ -25,8 +25,6 @@ final class GitHub {
     }
     private var needsYouToSetBusy = false
     private var isTokenRejected = false
-    /// Stays set until a check works.
-    private var isStatusRestricted = false
     private var isRestrictionUnseen = false
     private let accounts: Accounts
     private var client: GitHubClient?
@@ -65,9 +63,9 @@ final class GitHub {
     /// Waits for the calendars, which tell when it should end.
     var canSetBusy: Bool { accounts.haveOutOfOffice }
 
-    func toggleSync() async {
+    func toggleSync() async throws {
         calendarSync.isOn.toggle()
-        await sync()
+        try await syncAfterClick()
     }
 
     func connect() async throws {
@@ -99,21 +97,12 @@ final class GitHub {
             status = nil
             needsYouToSetBusy = false
             problem = nil
-            accessProblem = nil
             lastChecked = nil
         } catch where task.isCancelled { return }
         updateLookups()
         await loadAccountName()
         await accounts.checkAll()
-        do { try await followCalendar() } catch GitHubError.statusRestricted {
-            markRestrictionSeen()
-            showAccessProblem()
-        } catch {}
-    }
-
-    func showAccessProblem() {
-        guard let accessProblem else { return }
-        showAlert("Calendar Notifier could not access your GitHub status", accessProblem)
+        try await syncAfterClick()
     }
 
     func loadAccountName() async {
@@ -159,11 +148,18 @@ final class GitHub {
         }
     }
 
-    func sync() async { try? await followCalendar() }
+    func sync() async { try? await followCalendar(isAutomatic: true) }
 
-    private func followCalendar() async throws {
+    /// Only a restricted status needs a popup. The account shows other problems.
+    private func syncAfterClick() async throws {
+        do { try await followCalendar(isAutomatic: false) } catch GitHubError.statusRestricted {
+            throw GitHubError.statusRestricted
+        } catch {}
+    }
+
+    private func followCalendar(isAutomatic: Bool) async throws {
         if let end = status?.end, end <= .now { status = nil }
-        try await run(isAutomatic: true) { [self] client in
+        try await run(isAutomatic: isAutomatic) { [self] client in
             let current = try await readStatus(client)
             let step = calendarSync.nextStep(
                 status: current, events: accounts.allOutOfOffice, isComplete: accounts.haveOutOfOffice, now: .now)
@@ -216,26 +212,21 @@ final class GitHub {
                 isStatusRestricted = false
                 isRestrictionUnseen = false
                 problem = nil
-                accessProblem = nil
                 lastChecked = .now
             } catch GitHubError.statusRestricted {
                 isTokenRejected = false
                 // A click shows a popup. The app tries every minute, so only its first time counts as unseen.
                 isRestrictionUnseen = isAutomatic && (isRestrictionUnseen || !isStatusRestricted)
                 isStatusRestricted = true
-                // Only popups explain this one.
                 problem = nil
-                accessProblem = GitHubError.statusRestricted.localizedDescription
                 throw GitHubError.statusRestricted
             } catch {
                 if case GitHubError.tokenRejected = error {
                     isTokenRejected = true
                     problem = nil
-                    accessProblem = nil
                     status = nil
                 } else {
                     problem = error.localizedDescription
-                    accessProblem = problem
                 }
                 throw error
             }

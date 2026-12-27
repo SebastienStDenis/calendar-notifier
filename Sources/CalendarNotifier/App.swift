@@ -16,8 +16,8 @@ struct CalendarNotifierApp: App {
             HStack {
                 MenuBarIcon(
                     needsAction: !delegate.notifications.isAllowed || delegate.accounts.needSignIn
-                        || delegate.gitHub.needsSignIn || delegate.gitHub.hasUnseenRestriction || delegate.updates.isUnseen,
-                    isBusy: delegate.gitHub.isBusy)
+                        || delegate.gitHub.needsSignIn || delegate.updates.isUnseen,
+                    hasWarning: delegate.gitHub.hasUnseenRestriction, isBusy: delegate.gitHub.isBusy)
                 if delegate.settings.showsEvent, let event = Agenda(delegate.accounts.upcomingEvents, now: now).menuBarEvent {
                     // The menu bar ignores the spacing of the stack.
                     Text(" " + event.menuBarText(at: now, showsTitle: delegate.settings.showsEventName))
@@ -30,13 +30,15 @@ struct CalendarNotifierApp: App {
 
 private struct MenuBarIcon: View {
     let needsAction: Bool
+    let hasWarning: Bool
     let isBusy: Bool
 
     var body: some View {
         // Only one dot fits, and the red one asks you to do something.
-        Image(nsImage: needsAction ? Self.needsActionIcon : isBusy ? Self.busyIcon : Self.plain)
+        Image(nsImage: needsAction ? Self.needsActionIcon : hasWarning ? Self.warningIcon : isBusy ? Self.busyIcon : Self.plain)
             .accessibilityLabel(
-                "Calendar Notifier" + (needsAction ? ", needs your attention" : "") + (isBusy ? ", busy on GitHub" : ""))
+                "Calendar Notifier" + (needsAction || hasWarning ? ", needs your attention" : "")
+                    + (isBusy ? ", busy on GitHub" : ""))
     }
 
     private static let plain: NSImage = {
@@ -47,6 +49,8 @@ private struct MenuBarIcon: View {
     }()
 
     private static let needsActionIcon = withDot(.systemRed)
+
+    private static let warningIcon = withDot(.systemYellow)
 
     /// The brown of the door emoji in the GitHub status.
     private static let busyIcon = withDot(NSColor(srgbRed: 0x95 / 255, green: 0x59 / 255, blue: 0x39 / 255, alpha: 1))
