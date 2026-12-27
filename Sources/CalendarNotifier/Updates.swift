@@ -6,13 +6,18 @@ struct UpdateError: Error {}
 @MainActor
 @Observable
 final class Updates {
-    private(set) var available: Release?
+    /// What a check can change.
+    private struct Checked {
+        var available: Release?
+        var skippedVersion = UserDefaults.standard.string(forKey: "skippedVersion")
+    }
+
+    private var results = Results(Checked())
     private(set) var installStatus: InstallStatus?
     /// Only for a check that you asked for. The hourly check does not show anything.
     private(set) var isChecking = false
     /// Set for as long as it shows.
     private(set) var announcement: Announcement?
-    private var skippedVersion = UserDefaults.standard.string(forKey: "skippedVersion")
 
     enum Announcement: Equatable {
         case upToDate(version: String)
@@ -34,8 +39,14 @@ final class Updates {
     private static let updatedVersionKey = "updatedVersion"
     private static let repository = "SebastienStDenis/calendar-notifier"
 
+    func holdResults() { results.hold() }
+
+    func releaseResults() { results.release() }
+
+    var available: Release? { results.shown.available }
+
     /// There is an update that you did not skip.
-    var isUnseen: Bool { available != nil && available?.version != skippedVersion }
+    var isUnseen: Bool { available != nil && available?.version != results.shown.skippedVersion }
 
     private static var installedVersion: String? {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
@@ -52,7 +63,7 @@ final class Updates {
 
     /// Does nothing if the check found an update.
     func announceUpToDate() async {
-        guard available == nil, let version = Self.installedVersion else { return }
+        guard results.latest.available == nil, let version = Self.installedVersion else { return }
         await announce(.upToDate(version: version), for: 2)
     }
 
@@ -65,7 +76,7 @@ final class Updates {
     func check() async throws {
         guard let installed = Self.installedVersion,
               let latest = try await Release.latest(in: Self.repository, transport: Accounts.transport) else { throw UpdateError() }
-        available = latest.isNewer(than: installed) ? latest : nil
+        results.latest.available = latest.isNewer(than: installed) ? latest : nil
     }
 
     /// Also shows an update that you skipped, because you asked for it.
@@ -74,15 +85,16 @@ final class Updates {
         isChecking = true
         defer { isChecking = false }
         try await check()
-        if available != nil { setSkippedVersion(nil) }
+        if results.latest.available != nil { setSkippedVersion(nil) }
     }
 
     func skip() {
         setSkippedVersion(available?.version)
+        results.release()
     }
 
     private func setSkippedVersion(_ version: String?) {
-        skippedVersion = version
+        results.latest.skippedVersion = version
         UserDefaults.standard.set(version, forKey: "skippedVersion")
     }
 
