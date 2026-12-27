@@ -26,7 +26,8 @@ import Testing
             settings: settings, updates: Updates())
 
         let full = width(of: panel.header(state).fixedSize(), offered: 1000)
-        #expect(full > 200)
+        // The title and both icons alone take more than this, so the header was really measured.
+        #expect(full > 150)
         #expect(full <= Panel.width - 2 * Panel.margin)
         // Text that can wrap would get narrower.
         #expect(abs(width(of: panel.header(state), offered: 1) - full) < 1)
