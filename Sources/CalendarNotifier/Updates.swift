@@ -7,12 +7,17 @@ struct UpdateError: Error {}
 @Observable
 final class Updates {
     private(set) var available: Release?
-    private(set) var isInstalling = false
+    private(set) var installStatus: InstallStatus?
     private(set) var checkStatus: CheckStatus?
     private var skippedVersion = UserDefaults.standard.string(forKey: "skippedVersion")
 
     /// The progress of a check that you asked for. The hourly check does not show any.
     enum CheckStatus { case checking, upToDate }
+
+    enum InstallStatus: String {
+        case updating = "Updating"
+        case restarting = "Restarting"
+    }
 
     private static let repository = "SebastienStDenis/calendar-notifier"
 
@@ -52,9 +57,9 @@ final class Updates {
     }
 
     func install() async throws {
-        guard let available, !isInstalling else { return }
-        isInstalling = true
-        defer { isInstalling = false }
+        guard let available, installStatus == nil else { return }
+        installStatus = .updating
+        defer { installStatus = nil }
 
         let installed = Bundle.main.bundleURL
         let folder = try FileManager.default.url(
@@ -67,6 +72,9 @@ final class Updates {
         let update = folder.appending(path: "Calendar Notifier.app")
         try await run("/usr/bin/codesign", "--verify", "--deep", "--strict", update.path)
         _ = try FileManager.default.replaceItemAt(installed, withItemAt: update, options: .usingNewMetadataOnly)
+        installStatus = .restarting
+        // Leaves time to read why the app is about to disappear.
+        try await Task.sleep(for: .seconds(1.5))
         try relaunch(installed)
     }
 
