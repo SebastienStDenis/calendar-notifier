@@ -502,7 +502,10 @@ struct Panel: View {
             .foregroundStyle(color)
             .fixedSize(horizontal: false, vertical: true)
             .padding(.vertical, 4)
-        let actionButton = Button(action: action) {
+        let actionButton = Button {
+            action()
+            dismiss()
+        } label: {
             Text(button)
                 .font(.subheadline.weight(.medium))
                 .foregroundStyle(color)
