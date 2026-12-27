@@ -1040,6 +1040,11 @@ pick_pull_requests() {
   exec 3<>"$dir/ask"
   start_watching
   open_list
+  # The spinner from before goes on until there is something to show.
+  while [[ ! -f "$dir/list" && ! -f "$dir/offline" && -z "$interrupted" ]]; do
+    sleep 0.1 || true # Ctrl-C stops it too.
+  done
+  erase
   while :; do
     if [[ -n "$resized" ]]; then
       resized=""
@@ -1377,12 +1382,13 @@ fi
 if [[ -z "$target" ]]; then
   loading
   check_gh
-  erase
   if [[ -n "$missing" ]]; then
+    erase
     echo
     show_report
   fi
   [[ -z "$live" || ! -t 0 ]] || pick_pull_requests
+  erase
   list="$(fetch_pull_requests)" || fail "Could not reach GitHub"
   wait_seconds="${list%%$'\n'*}"
   load_pull_requests "${list#"$wait_seconds"}"
