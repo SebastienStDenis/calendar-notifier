@@ -15,7 +15,7 @@ final class Updates {
     enum CheckStatus { case checking, upToDate }
 
     enum InstallStatus: String {
-        case updating = "Updating…"
+        case updating = "Updating"
         case restarting = "Restarting"
     }
 
