@@ -80,7 +80,8 @@ struct Panel: View {
     }
 
     private func title(_ announcement: Updates.Announcement?) -> some View {
-        ZStack(alignment: .leading) {
+        let transition = reduceMotion ? .opacity : AnyTransition(Wipe())
+        return ZStack(alignment: .leading) {
             if let announcement {
                 // The check mark comes last, so that the text starts where the title does.
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -90,12 +91,12 @@ struct Panel: View {
                         .alignmentGuide(.firstTextBaseline) { $0[.bottom] + 1 }
                         .accessibilityHidden(true)
                 }
-                .transition(BlurFade())
+                .transition(transition)
             } else {
-                titleButton.transition(BlurFade())
+                titleButton.transition(transition)
             }
         }
-        .animation(.easeInOut(duration: 0.4), value: announcement)
+        .animation(.easeInOut(duration: 0.45), value: announcement)
     }
 
     private var titleButton: some View {
@@ -985,12 +986,34 @@ private struct Checkmark: Shape {
     }
 }
 
-/// Makes one text melt into another in the same place. With a plain fade, you would see both at once or a gap between them.
-private struct BlurFade: Transition {
+/// Replaces one text with another in a single pass: a soft edge moves from left to right, with the new text behind it and
+/// the old one still ahead of it.
+private struct Wipe: Transition {
+    private static let edge: CGFloat = 30
+    /// Where the edge starts and ends, both outside the text and its highlight.
+    private static let start: CGFloat = -40
+    private static let end: CGFloat = 180
+
     func body(content: Content, phase: TransitionPhase) -> some View {
-        content
-            .blur(radius: phase.isIdentity ? 0 : 5)
-            .opacity(phase.isIdentity ? 1 : 0)
+        content.mask(alignment: .leading) {
+            HStack(spacing: 0) {
+                LinearGradient(colors: [.clear, .black], startPoint: .leading, endPoint: .trailing).frame(width: Self.edge)
+                Color.black.frame(width: phase.isIdentity ? Self.end - Self.start - Self.edge : 0)
+                LinearGradient(colors: [.black, .clear], startPoint: .leading, endPoint: .trailing).frame(width: Self.edge)
+            }
+            // The left edge of the old text and the right edge of the new one move together.
+            .offset(x: offset(in: phase))
+            // The highlight is taller than the text.
+            .padding(.vertical, -10)
+        }
+    }
+
+    private func offset(in phase: TransitionPhase) -> CGFloat {
+        switch phase {
+        case .willAppear: Self.start - Self.edge
+        case .identity: Self.start
+        case .didDisappear: Self.end
+        }
     }
 }
 
