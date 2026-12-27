@@ -1,5 +1,5 @@
 #!/bin/bash
-# Runs a pull request's GitHub Actions job on this Mac: "local-ci 48". Releases are only built on GitHub's Macs.
+# Runs a pull request's GitHub Actions job on this Mac: "ci-local 48". Releases are only built on GitHub's Macs.
 #
 # The repo is public, so the runner takes a single job, chosen by a random label that is only published once the
 # runner is already waiting for it, and refuses any job other than the one asked for.
@@ -7,7 +7,7 @@
 # It says which tools are missing, and only downloads GitHub Actions Runner after asking.
 set -euo pipefail
 
-script="local-ci" # Also the start of the label, which pull-request.yml looks for.
+script="ci-local" # Also the start of the label, which pull-request.yml looks for.
 repo="SebastienStDenis/calendar-notifier"
 api="repos/$repo"
 folder="$HOME/Library/Caches/calendar-notifier-runner"
@@ -26,14 +26,14 @@ finished=""
 replaced="" # GitHub's own run, which gets the job back if this Mac doesn't finish it.
 
 # How it looks. Without a terminal or colors, it only prints plain lines.
-live="" bold="" dim="" green="" red="" plain=""
+live="" bold="" dim="" green="" red="" cyan="" magenta="" plain=""
 if [[ -t 1 && -z "${NO_COLOR:-}" && "${TERM:-dumb}" != dumb ]]; then
-  live=1 bold=$'\033[1m' dim=$'\033[2m' green=$'\033[32m' red=$'\033[31m' plain=$'\033[0m'
+  live=1 bold=$'\033[1m' dim=$'\033[2m' green=$'\033[32m' red=$'\033[31m' cyan=$'\033[36m' magenta=$'\033[35m' plain=$'\033[0m'
 fi
 if [[ "$(locale charmap 2>/dev/null)" == UTF-8 ]]; then
-  yes="✓" no="✗" none="–" full="━" empty="─" more="…" spinner=(⠋ ⠙ ⠹ ⠸ ⠼ ⠴ ⠦ ⠧ ⠇ ⠏)
+  yes="✓" no="✗" none="–" full="━" empty="─" more="…" queued="○" active="●" pointer="❯" arrows="↑↓" spinner=(⠋ ⠙ ⠹ ⠸ ⠼ ⠴ ⠦ ⠧ ⠇ ⠏)
 else
-  yes="+" no="x" none="-" full="#" empty="." more="..." spinner=("|" "/" "-" "\\")
+  yes="+" no="x" none="-" full="#" empty="." more="..." queued="o" active="*" pointer=">" arrows="Up and Down" spinner=("|" "/" "-" "\\")
 fi
 yes="$green$yes$plain" no="$red$no$plain" none="$dim$none$plain"
 
@@ -86,7 +86,8 @@ step_line() { # status, conclusion, start, end, name
 }
 
 bar() { # done, total
-  local width=30 filled bar="" i
+  local width=$((columns < 76 ? columns - 46 : 30)) filled bar="" i
+  ((width >= 5)) || width=5
   # Never full before it is done, since the total can be a guess.
   filled=$(($1 * width / $2))
   ((filled < width)) || filled=$((width - 1))
@@ -124,8 +125,9 @@ draw() {
     ((count += 3))
   fi
   if [[ -n "$run_id" ]]; then
-    view+="  $dim$(job_link)$plain$end"
-    ((count += 1))
+    line="$(job_link)"
+    view+="  $dim$line$plain$end"
+    ((count += 1 + (${#line} + 1) / columns)) # It wraps in a narrow window.
   fi
   if [[ -n "$job_started" ]]; then
     view+="  $dim$(fit "Keep this Mac awake. Ctrl-C stops the job and gives it back to GitHub." $((columns - 3)))$plain$end"
@@ -394,23 +396,259 @@ show_report() {
   [[ -z "$missing" ]] || exit 1
 }
 
-list_waiting() {
-  local status waiting=""
-  for status in queued pending; do
-    waiting+="$(gh api "$api/actions/runs?status=$status&per_page=100" --jq '.workflow_runs[]
-      | select(.path | test("/pull-request\\.yml"))
-      | "  " + (.pull_requests[0].number // "?" | tostring) + "  " + .display_title')"
-    [[ -z "$waiting" || "$waiting" == *$'\n' ]] || waiting+=$'\n'
+# Prints how many seconds to wait before the next check, then your open pull requests as "number|state|title". The
+# ones waiting for a Mac come first, and the ones that can't be run come last.
+#
+# It is one request, which costs 1 of the 5,000 points that GitHub gives an hour. A check every 2 seconds uses at most
+# 1,800. The wait gets longer when points run low, to leave 500 for everything else.
+fetch_pull_requests() {
+  # shellcheck disable=SC2016
+  gh api graphql -f owner="${repo%/*}" -f name="${repo#*/}" -f query='
+    query($owner: String!, $name: String!) {
+      viewer { login }
+      rateLimit { remaining resetAt }
+      repository(owner: $owner, name: $name) {
+        pullRequests(states: OPEN, first: 50, orderBy: { field: CREATED_AT, direction: DESC }) {
+          nodes {
+            number title isCrossRepository
+            author { login }
+            commits(last: 1) { nodes { commit { statusCheckRollup { contexts(first: 50) { nodes {
+              ... on CheckRun { databaseId name status conclusion }
+            } } } } } }
+          }
+        }
+      }
+    }' --jq '.data
+      | .viewer.login as $me
+      | (.rateLimit | [2, ([60, ((.resetAt | fromdateiso8601) - now) / ([1, .remaining - 500] | max)] | min)] | max | ceil),
+        ([.repository.pullRequests.nodes[]
+          | select(.author.login == $me and (.isCrossRepository | not))
+          | . + ([.commits.nodes[0].commit.statusCheckRollup.contexts.nodes[]? | select(.name == "test")] | max_by(.databaseId)
+            | if . == null then { rank: 4, state: "not tested" }
+              elif .status == "IN_PROGRESS" then { rank: 5, state: "running" }
+              elif .status != "COMPLETED" then { rank: 1, state: "waiting" }
+              elif .conclusion == "SUCCESS" then { rank: 6, state: "passed" }
+              elif .conclusion == "CANCELLED" then { rank: 3, state: "canceled" }
+              else { rank: 2, state: "failed" } end)]
+          | sort_by(.rank)[] | "\(.number)|\(.state)|\(.title)")' 2>/dev/null
+}
+
+numbers=() titles=() states=()
+count=0       # How many pull requests there are.
+chosen=0      # Which one is chosen, and its number, which stays chosen when the list changes.
+chosen_number=""
+
+load_pull_requests() { # the lines from fetch_pull_requests
+  local number state title found=""
+  count=0
+  while IFS='|' read -r number state title; do
+    [[ -n "$number" ]] || continue
+    numbers[count]="$number" titles[count]="$title" states[count]="$state"
+    if [[ "$number" == "$chosen_number" ]]; then
+      chosen=$count
+      found=1
+    fi
+    count=$((count + 1))
+  done <<<"$1"
+  # If the chosen one is gone, the one that took its place is chosen.
+  [[ -n "$found" ]] || choose "$chosen"
+}
+
+choose() {
+  chosen=$1
+  ((chosen < count)) || chosen=$((count - 1))
+  ((chosen >= 0)) || chosen=0
+  chosen_number=""
+  ((count == 0)) || chosen_number="${numbers[chosen]}"
+}
+
+# Prints the rows from the first index up to the last one.
+pull_request_rows() { # first, last, the chosen index
+  local i width=0 digits=0 room title start mark state
+  for ((i = 0; i < count; i++)); do
+    ((${#titles[i]} <= width)) || width=${#titles[i]}
+    ((${#numbers[i]} <= digits)) || digits=${#numbers[i]}
   done
-  if [[ -z "$waiting" ]]; then
-    echo "  No pull requests are waiting for a Mac."
-  else
-    echo "  ${bold}Waiting for a Mac$plain"
-    echo
-    printf '%s' "$waiting"
-    echo
-    echo "  ${dim}Run one here with ./$script <number>$plain"
+  # A narrow window only has room for the symbol of the state.
+  room=$((columns - digits - (columns < 50 ? 11 : 22)))
+  ((width <= room)) || width=$room
+  ((width >= 5)) || width=5
+  for ((i = $1; i < $2; i++)); do
+    title="${titles[i]}"
+    ((${#title} <= width)) || title="${title:0:width - ${#more}}$more"
+    case "${states[i]}" in
+      waiting) state="$cyan$queued" ;;
+      running) state="$magenta$active" ;;
+      passed) state="$yes$green" ;;
+      failed) state="$no$red" ;;
+      *) state="$none$dim" ;;
+    esac
+    ((columns < 50)) || state+=" ${states[i]}"
+    mark=" " start=""
+    if ((i == $3)); then
+      mark="$green$pointer$plain" start="$bold"
+    elif [[ "${states[i]}" == running || "${states[i]}" == passed ]]; then
+      start="$dim"
+    fi
+    printf '  %s %s%*s  %s%*s%s  %s%s\n' "$mark" "$start" $((digits + 1)) "#${numbers[i]}" \
+      "$title" $((width - ${#title})) "" "$plain" "$state" "$plain"
+  done
+}
+
+# The live list. It has the terminal's second screen, so leaving it brings back what was there before.
+settings=""   # The terminal's own settings.
+note=""       # Why the chosen pull request can't be run.
+shown=""      # What the list shows, without the spinner.
+first=0       # The first row that fits.
+last_asked=""
+rows=24
+
+measure() {
+  columns="$(tput cols 2>/dev/null || echo 80)"
+  rows="$(tput lines 2>/dev/null || echo 24)"
+  shown=""
+}
+
+# Checks in the background, so that keys never wait for it.
+watch_pull_requests() {
+  local list wait
+  while :; do
+    rm -f "$dir/asked"
+    if list="$(fetch_pull_requests)" && [[ -n "$list" ]]; then
+      wait="${list%%$'\n'*}"
+      list="${list#"$wait"}"
+      printf '%s\n' "$list" >"$dir/list.new" && mv "$dir/list.new" "$dir/list"
+      rm -f "$dir/offline"
+    else
+      wait=5
+      touch "$dir/offline"
+    fi
+    read -r -t "$wait" -u 3 || true
+  done
+}
+
+# Asks for a check right away, at most once a second.
+check_now() {
+  ((SECONDS != last_asked)) && [[ ! -f "$dir/asked" ]] || return 0
+  last_asked=$SECONDS
+  touch "$dir/asked"
+  echo >&3
+}
+
+start_watching() {
+  watch_pull_requests 2>/dev/null &
+  poller_pid=$!
+}
+
+stop_watching() {
+  [[ -z "$poller_pid" ]] || kill "$poller_pid" 2>/dev/null || true
+  poller_pid=""
+}
+
+open_list() {
+  # A key is read as soon as it is pressed, with all of an arrow key's characters. Without one, it stops after 0.2 seconds.
+  stty -icanon -echo min 0 time 2
+  printf '\033[?1049h\033[?25l'
+  measure
+}
+
+close_list() {
+  printf '\033[?25h\033[?1049l'
+  stty "$settings"
+}
+
+draw_list() { # whether the list has been loaded
+  local room=$((rows - 8)) last status end=$'\033[K\n'
+  if [[ -z "$shown" ]]; then
+    ((room > 0)) || room=1
+    ((chosen >= first)) || first=$chosen
+    ((chosen < first + room)) || first=$((chosen - room + 1))
+    last=$((first + room < count ? first + room : count))
+    shown="$end  ${bold}$(fit "Pull requests to test on this Mac" $((columns - 3)))$plain$end$end"
+    if ((count > 0)); then
+      shown+="$(pull_request_rows "$first" "$last" "$chosen" | sed $'s/$/\033[K/')"$'\n'
+      shown+="$end  $dim$(fit "${note:-https://github.com/$repo/pull/$chosen_number}" $((columns - 3)))$plain$end"
+      shown+="  $dim$(fit "$arrows choose, Enter run, Esc leave" $((columns - 3)))$plain$end"
+    fi
   fi
+  if [[ -f "$dir/offline" ]]; then
+    status="Can't reach GitHub, trying again"
+  elif [[ -z "$1" ]]; then
+    status="Looking for pull requests"
+  elif ((count == 0)); then
+    status="Waiting for pull requests, Esc leave"
+  else
+    status="Updates by itself"
+  fi
+  printf '\033[H%s  %s %s\033[K\033[J' "$shown" "$dim${spinner[frame % ${#spinner[@]}]}" "$(fit "$status" $((columns - 5)))$plain"
+  frame=$((frame + 1))
+}
+
+# Runs the chosen pull request as its own command, which does its own cleanup, also after Ctrl-C.
+run_chosen() {
+  local key
+  close_list
+  stop_watching
+  trap : INT
+  "$0" "$chosen_number" 3>&- || true
+  start_watching
+  printf '\n  %s' "${dim}Press a key to go back to the list, or Esc to leave.$plain"
+  trap 'exit 130' INT
+  stty -icanon -echo min 0 time 0
+  dd bs=1024 count=1 >/dev/null 2>&1 || true # Keys pressed during the job don't count.
+  stty min 1
+  key="$(dd bs=16 count=1 2>/dev/null)" || true
+  echo
+  [[ "$key" != $'\033' ]] || exit 0
+  open_list
+}
+
+pick_pull_requests() {
+  local keys list loaded="" last=""
+  settings="$(stty -g)"
+  dir="$(mktemp -d)"
+  trap 'stop_watching; close_list; rm -rf "$dir"' EXIT
+  trap 'exit 130' INT TERM HUP
+  trap measure WINCH
+  mkfifo "$dir/ask"
+  exec 3<>"$dir/ask"
+  start_watching
+  open_list
+  while :; do
+    if [[ -f "$dir/list" ]]; then
+      list="$(<"$dir/list")"
+      if [[ -z "$loaded" || "$list" != "$last" ]]; then
+        load_pull_requests "$list"
+        loaded=1 last="$list" note="" shown=""
+      fi
+    fi
+    draw_list "$loaded"
+    keys="$(dd bs=64 count=1 2>/dev/null; echo .)"
+    keys="${keys%.}"
+    [[ -n "$keys" ]] || continue
+    check_now
+    note="" shown=""
+    # Several keys can arrive at once.
+    while [[ -n "$keys" ]]; do
+      case "$keys" in
+        $'\033[A'* | $'\033OA'*) choose $((chosen > 0 ? chosen - 1 : 0)); keys="${keys:3}" ;;
+        $'\033[B'* | $'\033OB'*) choose $((chosen + 1)); keys="${keys:3}" ;;
+        $'\033' | q*) exit 0 ;;
+        $'\n'* | $'\r'*)
+          keys=""
+          ((count > 0)) || break
+          case "${states[chosen]}" in
+            running) note="#$chosen_number is already running." ;;
+            passed) note="#$chosen_number has already passed." ;;
+            *) run_chosen ;;
+          esac
+          ;;
+        k*) choose $((chosen > 0 ? chosen - 1 : 0)); keys="${keys:1}" ;;
+        j*) choose $((chosen + 1)); keys="${keys:1}" ;;
+        *) keys="" ;;
+      esac
+    done
+  done
 }
 
 check_pull_request() {
@@ -601,15 +839,28 @@ if [[ -n "$live" ]]; then
   resize
   trap resize WINCH
 fi
-echo
 
 if [[ -z "$target" ]]; then
   check_gh
-  [[ -z "$missing" ]] || show_report
-  list_waiting
+  if [[ -n "$missing" ]]; then
+    echo
+    show_report
+  fi
+  [[ -z "$live" || ! -t 0 ]] || pick_pull_requests
+  list="$(fetch_pull_requests)" || fail "Could not reach GitHub."
+  load_pull_requests "${list#*$'\n'}"
+  echo
+  if ((count == 0)); then
+    echo "  You have no open pull requests."
+  else
+    pull_request_rows 0 "$count" -1
+    echo
+    echo "  ${dim}Run one here with ./$script <number>$plain"
+  fi
   exit
 fi
 
+echo
 [[ "$(uname -s)" == Darwin ]] || fail "This only runs on a Mac."
 check_xcode
 check_gh
