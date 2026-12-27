@@ -6,7 +6,18 @@ import UserNotifications
 @Observable
 final class Notifications: NSObject, UNUserNotificationCenterDelegate {
     private(set) var isAllowed = true
+    /// Saved, so that restarting the app does not bring the dot back.
+    private var isOffSeen = UserDefaults.standard.bool(forKey: "notificationsOffSeen") {
+        didSet { UserDefaults.standard.set(isOffSeen, forKey: "notificationsOffSeen") }
+    }
     private let center = UNUserNotificationCenter.current()
+
+    /// Until you open the menu, which shows how to turn them on.
+    var isOffUnseen: Bool { !isAllowed && !isOffSeen }
+
+    func markOffSeen() {
+        if isOffUnseen { isOffSeen = true }
+    }
 
     func start() {
         center.delegate = self
@@ -18,6 +29,8 @@ final class Notifications: NSObject, UNUserNotificationCenterDelegate {
 
     func refreshPermission() async {
         isAllowed = await center.notificationSettings().authorizationStatus == .authorized
+        // Turning them off again is news.
+        if isAllowed, isOffSeen { isOffSeen = false }
     }
 
     func show(
