@@ -90,9 +90,10 @@ struct Panel: View {
                 .allowsHitTesting(announcement == nil)
                 .accessibilityHidden(announcement != nil)
             if let announcement {
+                // The check mark comes last, so that the text starts where the title does.
                 HStack(spacing: 8) {
-                    checkmark(lineWidth: 1.4).accessibilityHidden(true)
                     Text(announcement.text).font(.headline.weight(.regular))
+                    checkmark(lineWidth: 1.4).accessibilityHidden(true)
                 }
                 .transition(.opacity)
             }
