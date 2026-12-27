@@ -14,6 +14,8 @@ struct Panel: View {
     private let isManagingAccounts = State(initialValue: false)
     private let showsMoreEvents = State(initialValue: false)
     private let isHoveringSkip = State(initialValue: false)
+    private let isRefreshing = State(initialValue: false)
+    private let isTitleDimmed = State(initialValue: false)
     /// Follows `optionalRows` with an animation. Animating in place would not resize the window smoothly.
     private let shownRows = State<OptionalRows?>(initialValue: nil)
 
@@ -54,11 +56,42 @@ struct Panel: View {
 
     private var header: some View {
         HStack {
-            Text("Calendar Notifier").font(.headline)
+            titleButton
             Spacer()
             headerPill
             if isManagingAccounts.wrappedValue { doneButton } else { settingsMenu }
         }
+    }
+
+    private var titleButton: some View {
+        Button(action: refresh) {
+            Text("Calendar Notifier")
+                .font(.headline)
+                .opacity(isTitleDimmed.wrappedValue ? 0.35 : 1)
+                .animation(reduceMotion ? nil : .easeInOut(duration: Self.pulseDuration), value: isTitleDimmed.wrappedValue)
+                .padding(.horizontal, 8)
+                .frame(height: 28)
+        }
+        .buttonStyle(HoverButtonStyle(shape: AnyShape(.capsule)))
+        // Only the highlight sticks out, so that the title stays in line with what is below it.
+        .padding(.horizontal, -8)
+        .padding(.vertical, -6)
+        .help("Refresh")
+        .accessibilityHint("Refreshes your calendars and GitHub status, and checks for an update")
+        .accessibilityValue(isRefreshing.wrappedValue ? "Refreshing" : "")
+        .task(id: isRefreshing.wrappedValue) { await pulseTitle() }
+    }
+
+    /// Half a pulse.
+    private static let pulseDuration = 0.6
+
+    /// With Reduce Motion on, the title stays dimmed instead.
+    private func pulseTitle() async {
+        while isRefreshing.wrappedValue, !Task.isCancelled {
+            isTitleDimmed.wrappedValue = reduceMotion || !isTitleDimmed.wrappedValue
+            try? await Task.sleep(for: .seconds(Self.pulseDuration))
+        }
+        isTitleDimmed.wrappedValue = false
     }
 
     private var headerPillContent: HeaderPillContent? {
@@ -721,6 +754,26 @@ struct Panel: View {
                     "No event to test with",
                     "Add an upcoming event that isn't all-day or repeating, then try again in a minute.")
             }
+        }
+    }
+
+    /// Shows no popups. Each account shows its own problems, and the app checks for an update again within the hour.
+    private func refresh() {
+        guard !isRefreshing.wrappedValue else { return }
+        isRefreshing.wrappedValue = true
+        Task {
+            defer { isRefreshing.wrappedValue = false }
+            // Most refreshes are so quick that the title would only flicker.
+            async let minimumTime: Void = Task.sleep(for: .seconds(1))
+            async let updateCheck: Void = updates.check()
+            clock.refresh()
+            settings.refreshOpensAtLogin()
+            await notifications.refreshPermission()
+            await accounts.checkAll()
+            // Comes after the calendars, which tell whether you are out of office.
+            await gitHub.sync()
+            do { try await updateCheck } catch { Log.failure("check for an update", error) }
+            try? await minimumTime
         }
     }
 
