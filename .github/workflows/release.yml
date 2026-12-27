@@ -4,11 +4,6 @@ on:
   push:
     branches: [main]
     paths-ignore: ["**.md", "Tests/**", "docs/**"]
-  workflow_dispatch:
-    inputs:
-      runner:
-        description: The runner's label. run-on-my-mac sets this.
-        default: xcode-27
 
 permissions:
   contents: write
@@ -17,8 +12,7 @@ concurrency: release
 
 jobs:
   release:
-    if: github.ref == 'refs/heads/main'
-    runs-on: ${{ inputs.runner || 'xcode-27' }}
+    runs-on: xcode-27
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
@@ -31,10 +25,6 @@ jobs:
         run: |
           app="build/Calendar Notifier.app"
           version="$(plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist")"
-          if gh api --silent "repos/$GITHUB_REPOSITORY/releases/tags/v$version" 2>/dev/null; then
-            echo "v$version is already published."
-            exit 0
-          fi
           ditto -c -k --keepParent "$app" build/CalendarNotifier.zip
           mkdir build/dmg
           cp -R "$app" build/dmg/
