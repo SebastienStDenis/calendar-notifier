@@ -10,6 +10,7 @@ struct Panel: View {
     let updates: Updates
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorScheme) private var colorScheme
     private let isManagingAccounts = State(initialValue: false)
     private let showsMoreEvents = State(initialValue: false)
     private let isHoveringSkip = State(initialValue: false)
@@ -533,11 +534,9 @@ struct Panel: View {
                 .font(.system(size: 10, weight: .bold))
                 // The arrowhead sticks out at the top and pushes the ring below the middle.
                 .offset(y: symbol == "arrow.clockwise" ? -1 : 0)
-                .foregroundStyle(isWarning ? Color.black.opacity(0.8) : Color.mutedRed)
-                .frame(width: isWarning ? 16 : 20, height: isWarning ? 16 : 20)
-                // A tint of yellow looks beige in light mode and brown in dark mode. Solid, it is smaller to not stand out more.
-                .background(isWarning ? Color.yellow : Color.red.opacity(0.15), in: .circle)
+                .foregroundStyle(isWarning ? .mutedYellow(in: colorScheme) : Color.mutedRed)
                 .frame(width: 20, height: 20)
+                .background(isWarning ? .yellowTint(in: colorScheme) : Color.red.opacity(0.15), in: .circle)
         }
         .buttonStyle(HoverButtonStyle(shape: AnyShape(.circle)))
         .help(label)
@@ -852,6 +851,14 @@ private extension View {
 
 extension Color {
     static let mutedRed = Color.red.mix(with: .primary, by: 0.5)
+    /// Mixing yellow like the red would turn it into olive.
+    static func mutedYellow(in scheme: ColorScheme) -> Color {
+        scheme == .dark ? Color(red: 1, green: 0.87, blue: 0.34) : Color(red: 0.48, green: 0.36, blue: 0)
+    }
+    /// As faint as the red, it would look beige in light mode.
+    static func yellowTint(in scheme: ColorScheme) -> Color {
+        Color(red: 1, green: 0.84, blue: 0).opacity(scheme == .dark ? 0.15 : 0.45)
+    }
     static let busyOrange = Color.orange.mix(with: .primary, by: 0.4)
 
     init?(hex: String) {
