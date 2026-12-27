@@ -992,7 +992,7 @@ private struct ComeForward: Transition {
 
     func body(content: Content, phase: TransitionPhase) -> some View {
         content
-            .scaleEffect(phase == .willAppear ? 0.97 : 1, anchor: .leading)
+            .scaleEffect(phase == .willAppear ? 0.97 : 1)
             .opacity(phase == .willAppear ? 0.3 : phase == .didDisappear ? 0 : 1)
             .animation(phase == .didDisappear ? nil : Self.animation, value: phase)
     }
