@@ -21,7 +21,7 @@ if m!='GET': open(S+'/calls','a').write(f"{m} {p} {json.dumps(f)}\n")
 R=st['runs']; out=None
 def new(ev,label):
     r=dict(id=max([x['id'] for x in R]+[0])+1,status='queued',conclusion=None,event=ev,label=label,path='.github/workflows/x.yml'); R.insert(0,r); save()
-if p=='user': out={'login':'me'}
+if p=='user': out={'login':os.environ.get('ME','me')}
 elif re.fullmatch(r'/pulls/\d+',p): out=dict(st['pull'],title=os.environ.get('TITLE','Soften the update results in the title'))
 elif p=='/commits/main': out={'sha':st['main']}
 elif p=='': out={'permissions':{'admin':os.environ.get('ADMIN','1')=='1'}}

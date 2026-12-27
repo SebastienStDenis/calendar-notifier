@@ -344,7 +344,8 @@ matches_digest() {
 download_runner() {
   local answer="" got megabytes=$(((size + 999999) / 1000000))
   [[ -t 0 && -t 1 ]] || fail "$runner_problem. Run this in a terminal to download it."
-  read -r -p "  $runner_problem. Download it from GitHub ($megabytes MB)? [y/N] " answer || echo
+  echo "  ${dim}Saves to ~${folder#"$HOME"}, one version at a time$plain"
+  read -r -p "  Download GitHub's runner ($megabytes MB)? [y/N] " answer || echo
   case "$answer" in
     [yY] | [yY][eE][sS]) ;;
     *)
@@ -353,7 +354,9 @@ download_runner() {
       ;;
   esac
 
+  echo
   mkdir -p "$folder"
+  rm -f "$folder"/*.part
   [[ -z "$live" ]] || printf '\033[?25l'
   curl -fsSL -o "$archive.part" "$url" &
   download_pid=$!

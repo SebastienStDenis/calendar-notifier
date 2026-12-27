@@ -32,7 +32,7 @@ Pull requests are tested on GitHub's Macs, which can have a long queue. To test 
 ./run-on-my-mac 48  # Test and build pull request 48
 ```
 
-It needs Xcode 27 and [`gh`](https://cli.github.com) signed in as the repo's owner, and asks before downloading GitHub's runner. It only takes your own pull requests, whose code then runs with your account's access to your Mac. Releases are always built on GitHub's Macs.
+It needs Xcode 27 and [`gh`](https://cli.github.com) signed in as the repo's owner, and asks before downloading GitHub's runner. That goes in `~/Library/Caches/calendar-notifier-runner`, which you can delete at any time. It only takes your own pull requests, whose code then runs with your account's access to your Mac. Releases are always built on GitHub's Macs.
 
 ## Uninstall
 
