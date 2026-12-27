@@ -1,5 +1,5 @@
 #!/bin/bash
-# Runs a pull request's GitHub Actions job on this Mac: "run-on-my-mac 48". Releases are only built on GitHub's Macs.
+# Runs a pull request's GitHub Actions job on this Mac: "local-ci 48". Releases are only built on GitHub's Macs.
 #
 # The repo is public, so the runner takes a single job, chosen by a random label that is only published once the
 # runner is already waiting for it, and refuses any job other than the one asked for.
@@ -7,13 +7,14 @@
 # It says which tools are missing, and only downloads GitHub Actions Runner after asking.
 set -euo pipefail
 
+script="local-ci" # Also the start of the label, which pull-request.yml looks for.
 repo="SebastienStDenis/calendar-notifier"
 api="repos/$repo"
 folder="$HOME/Library/Caches/calendar-notifier-runner"
 xcode_needed=27
 
 target="${1:-}"
-label="my-mac-$(uuidgen | tr -d - | tr '[:upper:]' '[:lower:]')"
+label="$script-$(uuidgen | tr -d - | tr '[:upper:]' '[:lower:]')"
 dir=""
 runner_id=""
 runner_pid=""
@@ -408,7 +409,7 @@ list_waiting() {
     echo
     printf '%s' "$waiting"
     echo
-    echo "  ${dim}Run one here with ./run-on-my-mac <number>$plain"
+    echo "  ${dim}Run one here with ./$script <number>$plain"
   fi
 }
 
@@ -455,7 +456,7 @@ find_last_time() {
 
 remove_leftover_runners() {
   local id
-  for id in $(gh api "$api/actions/runners?per_page=100" --jq '.runners[] | select((.name | startswith("my-mac-")) and .status == "offline") | .id'); do
+  for id in $(gh api "$api/actions/runners?per_page=100" --jq ".runners[] | select((.name | startswith(\"$script-\")) and .status == \"offline\") | .id"); do
     gh api --silent -X DELETE "$api/actions/runners/$id" || true
   done
 }
@@ -595,7 +596,7 @@ follow_job() {
   fi
 }
 
-[[ "$target" != *[!0-9]* ]] || fail "Usage: ./run-on-my-mac [pull request number]"
+[[ "$target" != *[!0-9]* ]] || fail "Usage: ./$script [pull request number]"
 if [[ -n "$live" ]]; then
   resize
   trap resize WINCH
