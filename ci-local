@@ -119,13 +119,14 @@ bar() { # done, total
 
 # GitHub lists all steps once the first one is done, so there is no total before that.
 job_progress() {
-  local status rest total=0 finished_steps=0
+  local status rest total=0 current=1
   while IFS='|' read -r status rest; do
     [[ -n "$status" ]] || continue
     total=$((total + 1))
-    [[ "$status" != completed ]] || finished_steps=$((finished_steps + 1))
+    [[ "$status" != completed ]] || current=$((current + 1))
   done <<<"$steps"
-  ((total < 2)) || printf '%d of %d steps, ' "$finished_steps" "$total"
+  ((current <= total)) || current=$total
+  ((total < 2)) || printf 'Step %d of %d, ' "$current" "$total"
   duration $((SECONDS - job_started))
 }
 
@@ -134,7 +135,10 @@ share_view() { # view
   local state="starting here"
   if [[ -n "$job_started" ]]; then
     state="$(job_progress)"
-    state="running here, ${state%%,*}"
+    case "$state" in
+      Step*,*) state="${state%%,*}" state="running here, step${state#Step}" ;;
+      *) state="running here" ;;
+    esac
   elif [[ -n "$finished" ]]; then
     state="finishing here"
   elif [[ -n "$stopping" ]]; then
@@ -772,6 +776,7 @@ measure() {
 # Checks in the background, so that keys never wait for it.
 watch_pull_requests() {
   local list wait
+  trap '' INT # Ctrl-C can be for a job, and then the list goes on.
   while :; do
     rm -f "$dir/asked"
     if list="$(fetch_pull_requests)" && [[ -n "$list" ]]; then
@@ -817,6 +822,26 @@ close_list() {
   stty "$settings"
 }
 
+# What Enter does with the chosen pull request.
+enter_hint() {
+  local job
+  if find_job "$chosen_number"; then
+    case "${states[chosen]}" in
+      has*) echo "Enter to answer, " ;;
+      ended*) echo "Enter to see why, " ;;
+      passed*) echo "Enter to see the result, " ;;
+      *) echo "Enter to watch, " ;;
+    esac
+    return
+  fi
+  case "${states[chosen]}" in
+    *merged*) ;;
+    running*) echo "Enter to run it here instead, " ;;
+    passed) echo "Enter to run again, " ;;
+    *) echo "Enter to run, " ;;
+  esac
+}
+
 draw_list() { # whether the list has been loaded
   local room=$((rows - 8)) last status end=$'\033[K\n'
   if [[ -z "$shown" ]]; then
@@ -828,7 +853,7 @@ draw_list() { # whether the list has been loaded
     if ((count > 0)); then
       shown+="$(pull_request_rows "$first" "$last" "$chosen" | sed $'s/$/\033[K/')"$'\n'
       shown+="$end  $dim$(fit "${note:-https://github.com/$repo/pull/$chosen_number}" $((columns - 3)))$plain$end"
-      shown+="  $dim$(fit "$arrows to choose, Enter to run, Esc to leave" $((columns - 3)))$plain$end"
+      shown+="  $dim$(fit "$arrows to choose, $(enter_hint)Esc to leave" $((columns - 3)))$plain$end"
     fi
   fi
   if [[ -f "$dir/offline" ]]; then
@@ -1273,7 +1298,8 @@ if [[ -z "$target" ]]; then
   fi
   [[ -z "$live" || ! -t 0 ]] || pick_pull_requests
   list="$(fetch_pull_requests)" || fail "GitHub can't be reached. Check your connection and try again."
-  load_pull_requests "${list#*$'\n'}"
+  wait_seconds="${list%%$'\n'*}"
+  load_pull_requests "${list#"$wait_seconds"}"
   echo
   if ((count == 0)); then
     echo "  You have no open pull requests."
