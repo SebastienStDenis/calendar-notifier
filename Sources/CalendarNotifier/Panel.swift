@@ -14,7 +14,10 @@ struct Panel: View {
     private let isManagingAccounts = State(initialValue: false)
     private let showsMoreEvents = State(initialValue: false)
     private let isHoveringSkip = State(initialValue: false)
-    private let refreshStart = State<Date?>(initialValue: nil)
+    /// The refreshes and checks for an update that the title sweeps for.
+    private let titleTasks = State(initialValue: 0)
+    private let sweepStart = State<Date?>(initialValue: nil)
+    private let hadUpdateBeforeSweep = State(initialValue: false)
     /// Follows `optionalRows` with an animation. Animating in place would not resize the window smoothly.
     private let shownRows = State<OptionalRows?>(initialValue: nil)
 
@@ -52,22 +55,35 @@ struct Panel: View {
 
     private var header: some View {
         HStack {
-            titleButton
+            title
             Spacer()
             HStack(spacing: 0) {
-                headerPill
+                updatePill
                 warningIcons
             }
             // The app's usual animation does most of its change in the first moments, which makes a fade look like a jump.
-            .animation(reduceMotion ? nil : .easeInOut(duration: 0.35), value: headerPillContent)
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.35), value: showsUpdatePill)
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.35), value: updates.installStatus)
             .animation(reduceMotion ? nil : .easeInOut(duration: 0.35), value: shownWarningIcons)
             if isManagingAccounts.wrappedValue { doneButton } else { settingsMenu }
         }
     }
 
+    private var title: some View {
+        let announcement = updates.announcement
+        return ZStack(alignment: .leading) {
+            titleButton
+                .opacity(announcement == nil ? 1 : 0)
+                .allowsHitTesting(announcement == nil)
+                .accessibilityHidden(announcement != nil)
+            if let announcement { announcementLabel(announcement) }
+        }
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.35), value: announcement)
+    }
+
     private var titleButton: some View {
         Button(action: refresh) {
-            SweepingText(text: "Calendar Notifier", start: refreshStart.wrappedValue)
+            SweepingText(text: "Calendar Notifier", start: sweepStart.wrappedValue)
                 .font(.headline)
                 .padding(.horizontal, 8)
                 .frame(height: 28)
@@ -78,42 +94,41 @@ struct Panel: View {
         .padding(.vertical, -6)
         .help("Refresh")
         .accessibilityHint("Refreshes your calendars and GitHub status, and checks for an update")
-        .accessibilityValue(refreshStart.wrappedValue == nil ? "" : "Refreshing")
+        .accessibilityValue(sweepStart.wrappedValue == nil ? "" : updates.isChecking ? "Checking for Update" : "Refreshing")
     }
 
-    private var headerPillContent: HeaderPillContent? {
-        if let status = updates.installStatus { return .update(status) }
-        if let status = updates.checkStatus { return .check(status) }
-        if let version = updates.announcedVersion { return .updated(version) }
-        return updates.isUnseen ? .update(nil) : nil
+    /// Takes the place of the title for a few seconds.
+    private func announcementLabel(_ announcement: Updates.Announcement) -> some View {
+        HStack(spacing: 5) {
+            pillCheckmark.accessibilityHidden(true)
+            Text(announcement.text).font(.headline).fixedSize()
+        }
+        .frame(height: 28)
+        .padding(.vertical, -6)
     }
 
-    /// One pill for the check and the update, so that it grows from one into the other.
-    private var headerPill: some View {
+    private var showsUpdatePill: Bool {
+        if updates.installStatus != nil { return true }
+        // An announcement leaves no room for it beside the warning icons.
+        guard updates.isUnseen, updates.announcement == nil else { return false }
+        // A new update waits for the title to finish.
+        return sweepStart.wrappedValue == nil || hadUpdateBeforeSweep.wrappedValue
+    }
+
+    private var updatePill: some View {
         ZStack(alignment: .trailing) {
-            if let content = headerPillContent {
-                ZStack {
-                    switch content {
-                    case .check(let status): checkProgress(status)
-                    case .update(let status): updateButton(status)
-                    case .updated(let version): updatedLabel(version)
-                    }
-                }
-                .clipShape(.capsule)
-                .glassEffect(in: .capsule)
-                .padding(.vertical, -6)
-                // The round button beside it sticks out of its frame by this much.
-                .padding(.trailing, 6)
+            if showsUpdatePill {
+                updateButton(updates.installStatus)
+                    .clipShape(.capsule)
+                    .glassEffect(in: .capsule)
+                    .padding(.vertical, -6)
+                    // The round button beside it sticks out of its frame by this much.
+                    .padding(.trailing, 6)
             }
         }
     }
 
     private var shownWarningIcons: WarningIcons {
-        switch headerPillContent {
-        // Too wide to fit beside the icons, but gone after a few seconds.
-        case .check(.upToDate), .updated: return WarningIcons()
-        default: break
-        }
         let canCheckGitHub = gitHub.hasAccount && !gitHub.needsSignIn
         return WarningIcons(
             hasNotificationsOff: !notifications.isAllowed && !notifications.explainsOff,
@@ -160,20 +175,6 @@ struct Panel: View {
             .accessibilityLabel(label)
     }
 
-    private func checkProgress(_ status: Updates.CheckStatus) -> some View {
-        let isDone = status != .checking
-        return HStack(spacing: 5) {
-            spinnerOrCheckmark(isDone: isDone)
-                .frame(width: isDone ? 12 : 28)
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel("Checking for Update")
-                .accessibilityHidden(isDone)
-            if case .upToDate(let version) = status { pillText("Up to date (\(version))") }
-        }
-        .padding(.horizontal, isDone ? 10 : 0)
-        .frame(height: 28)
-    }
-
     private func spinnerOrCheckmark(isDone: Bool) -> some View {
         ZStack {
             ProgressView()
@@ -181,19 +182,6 @@ struct Panel: View {
                 .opacity(isDone ? 0 : 1)
             pillCheckmark.opacity(isDone ? 1 : 0)
         }
-    }
-
-    private func updatedLabel(_ version: String) -> some View {
-        HStack(spacing: 5) {
-            pillCheckmark.accessibilityHidden(true)
-            pillText("Updated to \(version)")
-        }
-        .padding(.horizontal, 10)
-        .frame(height: 28)
-    }
-
-    private func pillText(_ text: String) -> some View {
-        Text(text).font(.subheadline.weight(.medium)).fixedSize()
     }
 
     private var pillCheckmark: some View {
@@ -256,8 +244,8 @@ struct Panel: View {
                 Button(updates.installStatus?.rawValue ?? "Update to \(release.version)", action: installUpdate)
                     .disabled(updates.installStatus != nil)
             } else {
-                Button(updates.checkStatus == .checking ? "Checking for Update…" : "Check for Update", action: checkForUpdate)
-                    .disabled(updates.checkStatus != nil)
+                Button(updates.isChecking ? "Checking for Update…" : "Check for Update", action: checkForUpdate)
+                    .disabled(updates.isChecking)
             }
             Divider()
             if hasAccounts {
@@ -831,29 +819,47 @@ struct Panel: View {
 
     /// Shows no popups. Each account shows its own problems, and the app checks for an update again within the hour.
     private func refresh() {
-        guard refreshStart.wrappedValue == nil else { return }
-        let start = Date.now
-        refreshStart.wrappedValue = start
-        Task {
-            defer { refreshStart.wrappedValue = nil }
-            async let updateCheck: Void = updates.check()
-            clock.refresh()
-            settings.refreshOpensAtLogin()
-            await notifications.refreshPermission()
-            await accounts.checkAll()
-            // Comes after the calendars, which tell whether you are out of office.
-            await gitHub.sync()
-            do { try await updateCheck } catch { Log.failure("check for an update", error) }
-            try? await Task.sleep(for: .seconds(SweepingText.timeLeftInSweep(since: start)))
+        guard sweepStart.wrappedValue == nil else { return }
+        Task.immediate {
+            await sweepTitle {
+                async let updateCheck: Void = updates.check()
+                clock.refresh()
+                settings.refreshOpensAtLogin()
+                await notifications.refreshPermission()
+                await accounts.checkAll()
+                // Comes after the calendars, which tell whether you are out of office.
+                await gitHub.sync()
+                do { try await updateCheck } catch { Log.failure("check for an update", error) }
+            }
         }
     }
 
-    /// The header shows the progress, and the update if there is one.
+    /// Ends with a whole sweep, also when the work fails.
+    private func sweepTitle(during work: () async throws -> Void) async rethrows {
+        if sweepStart.wrappedValue == nil { hadUpdateBeforeSweep.wrappedValue = updates.isUnseen }
+        let start = sweepStart.wrappedValue ?? .now
+        sweepStart.wrappedValue = start
+        titleTasks.wrappedValue += 1
+        defer {
+            titleTasks.wrappedValue -= 1
+            if titleTasks.wrappedValue == 0 { sweepStart.wrappedValue = nil }
+        }
+        do { try await work() } catch {
+            await SweepingText.finishSweep(since: start)
+            throw error
+        }
+        await SweepingText.finishSweep(since: start)
+    }
+
+    /// The title shows the progress and the result, and the header shows the update if there is one.
     private func checkForUpdate() {
         Task {
-            // The pill would fade in unseen while the menu is still closing.
+            // The sweep would start unseen while the menu is still closing.
             try? await Task.sleep(for: .seconds(0.25))
-            do { try await updates.checkNow() } catch {
+            do {
+                try await sweepTitle { try await updates.checkNow() }
+                await updates.announceUpToDate()
+            } catch {
                 showAlert("Could not check for an update", Self.connectionAdvice)
             }
         }
@@ -880,12 +886,6 @@ struct Panel: View {
             showAlert("Could not change this setting", "Try again later.")
         }
     }
-}
-
-private enum HeaderPillContent: Equatable {
-    case check(Updates.CheckStatus)
-    case update(Updates.InstallStatus?)
-    case updated(String)
 }
 
 private struct WarningIcons: Equatable {
@@ -995,9 +995,10 @@ private struct SweepingText: View {
         return Gradient.Stop(color: .primary.opacity(1 - 0.7 * fade), location: position)
     })
 
-    /// Waiting for it lets the band leave the text before it stops.
-    static func timeLeftInSweep(since start: Date) -> Double {
-        duration - max(0, Date.now.timeIntervalSince(start)).truncatingRemainder(dividingBy: duration)
+    /// Lets the band leave the text before it stops.
+    static func finishSweep(since start: Date) async {
+        let elapsed = max(0, Date.now.timeIntervalSince(start))
+        try? await Task.sleep(for: .seconds(duration - elapsed.truncatingRemainder(dividingBy: duration)))
     }
 
     var body: some View {
