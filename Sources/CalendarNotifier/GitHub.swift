@@ -23,6 +23,8 @@ final class GitHub {
     }
     private var needsYouToSetBusy = false
     private var isTokenRejected = false
+    /// Whether the last change was refused, which a popup has told you.
+    private var isStatusRestricted = false
     private let accounts: Accounts
     private var client: GitHubClient?
     private var lastWork: Task<Void, Error>?
@@ -84,6 +86,7 @@ final class GitHub {
             if !hasAccount { calendarSync.isOn = true }
             client = GitHubClient(token: token, transport: Accounts.transport)
             isTokenRejected = false
+            isStatusRestricted = false
             status = nil
             needsYouToSetBusy = false
             problem = nil
@@ -148,16 +151,29 @@ final class GitHub {
     func sync() async {
         if let end = status?.end, end <= .now { status = nil }
         try? await run { [self] client in
-            let current = try await client.status(now: .now)
-            status = current
-            let step = calendarSync.nextStep(
-                status: current, events: accounts.allOutOfOffice, isComplete: accounts.haveOutOfOffice, now: .now)
-            switch step {
-            case .setBusy(let end):
-                try await setBusy(until: end, client)
-            case .clear:
-                try await clear(client)
-            case nil: break
+            var action = "check"
+            do {
+                let current = try await client.status(now: .now)
+                status = current
+                let step = calendarSync.nextStep(
+                    status: current, events: accounts.allOutOfOffice, isComplete: accounts.haveOutOfOffice, now: .now)
+                switch step {
+                case .setBusy(let end):
+                    action = "set"
+                    try await setBusy(until: end, client)
+                case .clear:
+                    action = "clear"
+                    try await clear(client)
+                case nil: break
+                }
+            } catch GitHubError.statusRestricted {
+                // It is tried again every minute, so only the first time shows a popup.
+                if !isStatusRestricted {
+                    showAlert(
+                        "Calendar Notifier could not \(action) your GitHub status",
+                        GitHubError.statusRestricted.localizedDescription)
+                }
+                throw GitHubError.statusRestricted
             }
         }
     }
@@ -192,8 +208,15 @@ final class GitHub {
             do {
                 try await work(client)
                 isTokenRejected = false
+                isStatusRestricted = false
                 problem = nil
                 lastChecked = .now
+            } catch GitHubError.statusRestricted {
+                isTokenRejected = false
+                isStatusRestricted = true
+                problem = nil
+                lastChecked = .now
+                throw GitHubError.statusRestricted
             } catch {
                 if case GitHubError.tokenRejected = error {
                     isTokenRejected = true

@@ -443,14 +443,6 @@ struct Panel: View {
             needsSignIn: gitHub.needsSignIn,
             signIn: connectGitHub, remove: disconnectGitHub
         ) {
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.yellow).accessibilityHidden(true)
-                Text("If your status is scoped to an organization, clear it on GitHub first so the app can update it.")
-                    .foregroundStyle(.secondary)
-            }
-            .font(.caption)
-            .padding(.horizontal, 7)
-            .padding(.top, 2)
             CheckRow(name: "Sync Busy Status From Calendar OOO", isOn: gitHub.isSyncOn, toggle: toggleGitHubSync)
             statusLine(gitHub.problem ?? lastChecked(gitHub.lastChecked))
         }
@@ -609,11 +601,11 @@ struct Panel: View {
     }
 
     private func setBusy() {
-        attempt("Could not set your GitHub status") { try await gitHub.setBusy() }
+        attempt("Calendar Notifier could not set your GitHub status") { try await gitHub.setBusy() }
     }
 
     private func clearBusy() {
-        attempt("Could not clear your GitHub status") { try await gitHub.clear() }
+        attempt("Calendar Notifier could not clear your GitHub status") { try await gitHub.clear() }
     }
 
     private func connectGitHub() {
