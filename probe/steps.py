@@ -9,7 +9,7 @@ now=lambda: datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
 def upd(st=None,c=None):
     l=open(S+'/lock','w');fcntl.flock(l,2);s=json.load(open(S+'/state.json'))
     for r in s['runs']:
-        if r.get('label')==s['jit']:
+        if r.get('label')==os.environ['JIT']:
             r['steps']=steps
             if st: r.update(status=st,conclusion=c)
     json.dump(s,open(S+'/state.json','w'))

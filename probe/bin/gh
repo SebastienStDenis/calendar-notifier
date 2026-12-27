@@ -19,10 +19,10 @@ while i<len(a):
 p=path.replace('repos/SebastienStDenis/calendar-notifier','')
 if m!='GET': open(S+'/calls','a').write(f"{m} {p} {json.dumps(f)}\n")
 R=st['runs']; out=None
-def new(ev,label):
-    r=dict(id=max([x['id'] for x in R]+[0])+1,status='queued',conclusion=None,event=ev,label=label,path='.github/workflows/x.yml'); R.insert(0,r); save()
+def new(ev,label,pr=48):
+    r=dict(sha=st['pull']['head']['sha'] if pr==48 else f'S{pr}',id=max([x['id'] for x in R]+[0])+1,status='queued',conclusion=None,event=ev,label=label,pr=pr,path='.github/workflows/x.yml'); R.insert(0,r); save()
 if p=='user': out={'login':os.environ.get('ME','me')}
-elif re.fullmatch(r'/pulls/\d+',p): out=dict(st['pull'],title=os.environ.get('TITLE','Soften the update results in the title'))
+elif re.fullmatch(r'/pulls/\d+',p): n=int(p.split('/')[2]); out=dict(st['pull'],head=dict(st['pull']['head'],sha=st['pull']['head']['sha'] if n==48 else f'S{n}'),title=os.environ.get('TITLE','Soften the update results in the title'))
 elif p.startswith('/pulls?'):
     mk=lambda n,sha,t,u='me',f='SebastienStDenis/calendar-notifier': dict(number=n,title=t,head=dict(sha=sha,repo=dict(full_name=f)),user=dict(login=os.environ.get('ME','me') if u=='me' else u))
     L=[mk(53,'P','Show a badge | for new events'),mk(52,'F','Rename the script'),mk(48,'C1',os.environ.get('TITLE','Soften the update results in the title')),mk(47,'R','Give both warnings one style'),mk(46,'X','Strange','other'),mk(45,'Y','Fork','me','evil/x')]
@@ -47,33 +47,45 @@ elif p=='graphql':
     me=os.environ.get('ME','me')
     def mk(n,t,c,u=me,x=False): return dict(number=n,title=t,isCrossRepository=x,author=dict(login=u),commits=dict(nodes=[dict(commit=dict(statusCheckRollup=c and dict(contexts=dict(nodes=c))))]))
     P=dict(p=mk(53,'Show a badge | for new events',[cr(1,'COMPLETED','SUCCESS')]),f=mk(52,'Rename the script',[cr(2,'COMPLETED','FAILURE'),cr(1,'COMPLETED','SUCCESS')]),c=mk(48,os.environ.get('TITLE','Soften the update results in the title'),c1),r=mk(47,'Give both warnings one style',[cr(3,'IN_PROGRESS')]),x=mk(46,'Strange',None,'other'),y=mk(45,'Fork',None,me,True),n=mk(54,'A new one',None))
-    out={'data':{'viewer':{'login':me},'rateLimit':{'remaining':int(os.environ.get('LEFT','4900')),'resetAt':(datetime.datetime.now(datetime.timezone.utc)+datetime.timedelta(seconds=1800)).strftime('%Y-%m-%dT%H:%M:%SZ')},'repository':{'pullRequests':{'nodes':[P[q] for q in {'all':'pfcrxy','new':'npfcrxy','one':'c','two':'fc','done':'pr','none':'xy'}[k]]}}}}
+    for w in P.values():
+        for r in sorted([r for r in R if r['id']>11 and r.get('pr',48)==w['number']!=48],key=lambda r:r['id']): w['commits']=mk(1,'',[cr(50+r['id'],r['status'].upper(),(r['conclusion'] or '').upper() or None)])['commits']
+        w['labels']=dict(nodes=[dict(name=r['label']) for r in R if r.get('label') and r['status']!='completed' and r.get('pr',48)==w['number']])
+    ago=lambda n: (datetime.datetime.now(datetime.timezone.utc)-datetime.timedelta(minutes=n)).strftime('%Y-%m-%dT%H:%M:%SZ')
+    mg=[dict(mk(44,'Keep the menu open',[cr(1,'COMPLETED','SUCCESS')]),mergedAt=ago(12)),dict(mk(43,'Old one',None),mergedAt=ago(400)),dict(mk(42,'Tidy the header',None),mergedAt=ago(130))] if k in('all','new') else [dict(P['c'],mergedAt=ago(0))] if k=='merged' else []
+    out={'data':{'viewer':{'login':me},'rateLimit':{'remaining':int(os.environ.get('LEFT','4900')),'resetAt':(datetime.datetime.now(datetime.timezone.utc)+datetime.timedelta(seconds=1800)).strftime('%Y-%m-%dT%H:%M:%SZ')},'repository':{'merged':{'nodes':mg},'pullRequests':{'nodes':[P[q] for q in {'all':'pfcrxy','new':'npfcrxy','one':'c','two':'fc','done':'pr','none':'xy','merged':'p'}[k]]}}}}
 elif p=='': out={'permissions':{'admin':os.environ.get('ADMIN','1')=='1'}}
 elif p.startswith('/releases?'): out=[{'target_commitish':st['published']}]
 elif p.startswith('/actions/workflows/') and '/runs' in p:
-    ev=re.search('event=(\w+)',p); out={'workflow_runs':[r for r in R if not ev or r['event']==ev[1]]}
+    ev=re.search('event=(\w+)',p); hs=re.search(r'head_sha=(\w+)',p); out={'workflow_runs':[dict(r,head_sha=r.get('sha','C1')) for r in R if (not ev or r['event']==ev[1]) and (not hs or r.get('sha','C1')==hs[1])]}
 elif p.startswith('/actions/runs?'):
     s=re.search('status=(\w+)',p)[1]; out={'workflow_runs':[dict(r,path='.github/workflows/pull-request.yml' if r['event']=='pull_request' else '.github/workflows/release.yml',pull_requests=[{'number':48}],display_title='T (x)') for r in R if r['status']==s]}
 elif re.fullmatch(r'/actions/runs/\d+/jobs',p):
-    r=[r for r in R if r['id']==int(p.split('/')[3])][0]; out={'jobs':[{'started_at':'2026-01-01T00:00:00Z','completed_at':'2026-01-01T00:03:01Z','steps':r.get('steps',[])}]}
+    r=[r for r in R if r['id']==int(p.split('/')[3])][0]; 
+    if os.environ.get('SILENT') and r.get('steps') and len([z for z in r['steps'] if z['status']=='completed'])==3: sys.exit(1)
+    import datetime
+    out={'jobs':[{'status':r['status'],'labels':[r.get('label') or 'xcode-27'],'runner_name':r.get('runner_name',''),'started_at':(datetime.datetime.now(datetime.timezone.utc)-datetime.timedelta(seconds=80)).strftime('%Y-%m-%dT%H:%M:%SZ'),'steps':r.get('steps',[])}]}
 elif re.fullmatch(r'/actions/runs/\d+(/[\w-]+)?',p):
     x=p.split('/'); r=[r for r in R if r['id']==int(x[3])][0]
     if len(x)==5:
         if 'cancel' in x[4]: r.update(status='completed',conclusion='cancelled')
         else: r.update(status='queued',conclusion=None)
         save()
-    out=r
+    out=dict(r,head_sha=r.get('sha','C1'))
+    if os.environ.get('LOST') and r.get('label') and r['status']=='completed': out['status']='in_progress'
 elif path.startswith('repos/actions/runner'):
     out={'tag_name':'v2.1.0','assets':[{'name':f'actions-runner-osx-{z}-2.1.0.tar.gz','browser_download_url':'file://'+S+'/r.tar.gz','digest':'sha256:'+st['digest'],'size':int(os.environ.get('SIZE',os.path.getsize(S+'/r.tar.gz')))} for z in('arm64','x64')]}
-elif p.endswith('generate-jitconfig'): out={'runner':{'id':7},'encoded_jit_config':'CFG'}; st['runners']=[7]; st['jit']=f['labels[]']; save()
+elif p.endswith('generate-jitconfig'): rid=max(st['runners']+[6])+1; out={'runner':{'id':rid},'encoded_jit_config':'CFG'+f['labels[]']}; st['runners'].append(rid); st['jit']=f['labels[]']; [r.update(status='in_progress',runner_name='GitHub Actions 1') for r in R if os.environ.get('HANDOVER')]; save()
 elif p.startswith('/actions/runners?'): out={'runners':[{'id':5,'name':'ci-local-old','status':'offline'},{'id':6,'name':'other','status':'offline'}]}
 elif p.startswith('/actions/runners/'):
-    if m=='DELETE': st['runners']=[];save()
+    if m=='DELETE': st['runners']=[z for z in st['runners'] if z!=int(p.split('/')[-1])];save()
     out={'status':'online' if os.path.exists(S+'/online') else 'offline'}
 elif p.endswith('/labels') and m=='POST':
+    if os.environ.get('PUSH')=='before': st['pull']['head']['sha']='C2'; new('pull_request',None)
+    pr=int(p.split('/')[2])
+    if os.environ.get('PICKED'): R[0].update(runner_name='GitHub Actions 1')
     for r in R:
-        if r['status']!='completed': r.update(status='completed',conclusion='cancelled')
-    new('pull_request',f['labels[]'])
+        if r['status']!='completed' and r.get('pr',48)==pr: r.update(status='completed',conclusion='cancelled')
+    new('pull_request',f['labels[]'],pr)
 elif p.startswith('/labels/'): pass
 elif p.endswith('/dispatches'): new('workflow_dispatch',f['inputs[runner]'])
 else: sys.exit('unhandled '+p)

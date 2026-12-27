@@ -7,22 +7,27 @@ permissions:
   pull-requests: read
   checks: read
   statuses: read
+  actions: read
 jobs:
   probe:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-26, xcode-27]
-    runs-on: ${{ matrix.os }}
+        only:
+          - "01 02 03 04 05 06 07 08 09 10 11 12 13 14 15"
+          - "16 17 18 19 20 21 22 23 24 25 26 27 28 29"
+          - "30 31 32 33 34 35 36 37 38 39 40 41 42 43"
+    runs-on: macos-26
     timeout-minutes: 8
     env:
       GH_TOKEN: ${{ github.token }}
       LC_ALL: en_US.UTF-8
+      ONLY: ${{ matrix.only }}
     steps:
       - uses: actions/checkout@v7
-      - name: Real GraphQL query and real Xcode check
+      - name: Real GraphQL query
         run: |
-          { sed '/^\[\[ "$target" != /,$d' ci-local | sed 's/2>\/dev\/null$//; s/select(.author.login == $me and/select(/; s/(\.isCrossRepository | not))/true)/; s/rateLimit { remaining/rateLimit { cost remaining/; s/^        (\[\.repository/        "cost \\(.rateLimit.cost) left \\(.rateLimit.remaining)", ([.repository/; s/states: OPEN/states: [OPEN, MERGED]/'; echo 'check_xcode; printf "%s" "$report"; fetch_pull_requests'; } > d.sh
+          { sed '/^\[\[ "$target" != /,$d' ci-local | sed 's/2>\/dev\/null$//; s/select(.author.login == $me and/select(/; s/(\.isCrossRepository | not))/true)/; s/select(.author.login == $me)/select(true)/; s/rateLimit { remaining/rateLimit { cost remaining/; s/^        (\[\.repository.pull/        "cost \\(.rateLimit.cost) left \\(.rateLimit.remaining)", ([.repository.pull/'; echo 'fetch_pull_requests'; } > d.sh
           /bin/bash d.sh
       - if: always()
         run: |

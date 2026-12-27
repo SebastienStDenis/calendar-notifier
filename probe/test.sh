@@ -11,11 +11,11 @@ setup() { export S="$(mktemp -d)" HOME="$(mktemp -d)" TMPDIR="$(mktemp -d)"; tar
 {"digest":"$d","main":"M1","published":"M0","runners":[],"pull":{"user":{"login":"${AU:-me}"},"head":{"sha":"C1","repo":{"full_name":"${SRC:-SebastienStDenis/calendar-notifier}"}},"state":"open","mergeable":true},"runs":[{"id":11,"status":"${ST:-queued}","conclusion":null,"event":"$1"}]}
 J
  touch $S/calls; mkdir -p "$HOME/Library/Caches/calendar-notifier-runner"; [[ -n "${NORUNNER:-}" ]] || cp $S/r.tar.gz "$HOME/Library/Caches/calendar-notifier-runner/actions-runner-osx-$(uname -m | sed s/x86_64/x64/)-${OLD:-2.1.0}.tar.gz"; }
-t() { name="$1"; want="$2"; shift 2; "$@" >$S/out 2>&1; rc=$?; left="$(ls -d "$(cat $S/dir 2>/dev/null)" 2>/dev/null)"; r=$(python3 -c "import json,os;s=json.load(open(os.environ['S']+'/state.json'));print(s['runners'],[(r['id'],r['status'],r['conclusion']) for r in s['runs']])")
+t() { name="$1"; want="$2"; shift 2; "$@" >$S/out 2>&1; rc=$?; left="$(for d in $(cat $S/dir 2>/dev/null); do ls -d $d 2>/dev/null; done)"; r=$(python3 -c "import json,os;s=json.load(open(os.environ['S']+'/state.json'));print(s['runners'],[(r['id'],r['status'],r['conclusion']) for r in s['runs']])")
  echo "--- $name: exit $rc (want $want) left='$left' $r"; cat $S/out $S/calls | sed 's/^/    /'; [[ $rc == $want && -z "$left" && "$r" == "[]"* ]] || { echo "    BAD"; bad=1; }; }
-export MODE= EV=pull_request REF=refs/pull/48/merge LEN=3 RES=success GH_TOKEN=x
+export MODE= EV=pull_request REF= LEN=3 RES=success GH_TOKEN=x
 intr() { python3 "$H/intr.py" "$script" "$@"; }
-c() { n=$1; shift; ( eval "$*"; exit $bad ) >$O/$n 2>&1 & pids="$pids $!"; }
+c() { n=$1; shift; [[ -z "${ONLY:-}" || " $ONLY " == *" $n "* ]] || return 0; ( eval "$*"; exit $bad ) >$O/$n 2>&1 & pids="$pids $!"; }
 O=$(mktemp -d); pids=
 c 01 'setup pull_request; t list 0 "$script"'
 c 02 'setup pull_request; t bad-arg 1 "$script" 4x'
@@ -38,14 +38,28 @@ c 14 'export NOAUTH=1; setup push; t signed-out 1 "$script" 48'
 c 15 'export ADMIN=0; setup push; t not-owner 1 "$script" 48'
 c 16 'export MODE=die; setup pull_request; t runner-dies 1 "$script" 48'
 keys() { python3 $H/keys.py "$@"; }
-c 20 'setup pull_request; t list-run 0 keys "=waiting,show,enter,=Press a key,show,space,=Updates by,=passed,show,esc" "$script"'
-c 21 'setup pull_request; t list-move 0 keys "=waiting,down,down,down,down,show,up,up,up,up,down,show,enter,=Press a key,esc" "$script"'
+c 20 'setup pull_request; t list-run 0 keys "=waiting,show,enter,=Running on,show,=Passed,show,left,=Updates by,=passed,show,esc" "$script"' 
+c 21 'setup pull_request; t list-move 0 keys "=waiting,down,down,down,down,down,down,show,enter,=already merged,show,up,up,up,up,up,up,show,esc" "$script"' 
 c 22 'setup pull_request; echo none >$S/pulls; t list-empty-new 0 keys "=Waiting for,show,@one,=#48,show,@new,=#54,show,@offline,=reach,show,@one,!#54,show,esc" "$script"'
 c 23 'setup pull_request; t list-int 130 keys "=waiting,int" "$script"'
-c 24 'export PULLS=done; setup pull_request; t list-done 0 keys "=passed,down,enter,=already,show,up,w44,show,w96,show,esc" "$script"'
+c 24 'export PULLS=done ST=in_progress; setup pull_request; echo one >$S/pulls; t list-question 0 keys "=waiting,enter,=Stop it and,show,left,=has a question,show,enter,=Stop it and,n,=Left it,show,left,w44,show,w96,show,esc" "$script"' 
 c 25 'export PULLS=none; setup pull_request; t list-plain-none 0 "$script"'
-c 26 'LEN=60; setup pull_request; t list-run-int 130 keys "=waiting,enter,=Running on,int,=Press a key,show,int" "$script"'
+c 26 'LEN=60; setup pull_request; t list-run-int 0 keys "=waiting,enter,=Running on,int,=Gave the job,show,left,=waiting,show,esc" "$script"' 
 c 27 'export LEFT=560; setup pull_request; t list-low-limit 0 keys "=waiting,show,sleep,sleep,sleep,sleep,sleep,sleep,sleep,esc" "$script"; echo "checks: $(wc -l <$S/checks)"'
 c 28 'setup pull_request; t list-idle 0 keys "=waiting,sleep,sleep,sleep,sleep,sleep,sleep,sleep,esc" "$script"; echo "checks: $(wc -l <$S/checks)"'
 c 29 'setup pull_request; t list-fast-keys 0 keys "=waiting,burst,show,esc" "$script"'
+c 30 'export PUSH=before; setup pull_request; t push-before-label 0 "$script" 48'
+c 31 'export PUSH=during; setup pull_request; t push-during-run 1 "$script" 48'
+c 32 'ST=in_progress; setup pull_request; t started-keep 1 asks n 48'
+c 33 'ST=in_progress; setup pull_request; t started-take-over 0 asks y 48'
+c 34 'export HANDOVER=1; setup pull_request; t handover-keep 1 asks n 48'
+c 35 'export HANDOVER=1; setup pull_request; t handover-take-over 0 asks y 48'
+c 36 'export PICKED=1; setup pull_request; t picked-up-at-last 0 "$script" 48'
+c 37 'export SILENT=1 LEN=30; setup pull_request; t silent-steps 0 "$script" 48'
+c 38 'export LOST=1 LEN=1; setup pull_request; t never-confirmed 1 "$script" 48'
+c 39 'setup pull_request; sed -i.b "s/\"queued\",\"conclusion\":null/\"completed\",\"conclusion\":\"success\"/" $S/state.json; LEN=60; t passed-interrupted 130 intr 48'
+c 40 'LEN=12; setup pull_request; t list-two-at-once 0 keys "=waiting,enter,=Running on,left,=running here,up,enter,=Pull request,=Running on,show,left,=running here,show,sleep,sleep,sleep,sleep,sleep,sleep,sleep,sleep,sleep,sleep,sleep,sleep,sleep,sleep,sleep,sleep,sleep,sleep,sleep,sleep,=Updates by,show,esc" "$script"'
+c 41 'LEN=60; setup pull_request; t list-leave-running 0 keys "=waiting,enter,=Running on,left,=running here,esc,=Leaving stops,show,esc" "$script"'
+c 42 'RES=failure; setup pull_request; t list-fail-again 0 keys "=waiting,enter,=The tests failed,show,up,up,show,left,r,enter,=Pull request,left,=ended,show,enter,r,=Running on,=The tests failed,left,esc" "$script"'
+c 43 'LEN=8; setup pull_request; t list-merged-during-run 0 keys "=waiting,enter,=Running on,left,=running here,@merged,sleep,sleep,sleep,show,=merged just now,sleep,sleep,sleep,sleep,sleep,sleep,sleep,sleep,sleep,sleep,=passed; merged,show,esc" "$script"'
 for p in $pids; do wait $p || bad=1; done; cat $O/*; echo "bash $BASH_VERSION bad=$bad"; exit $bad

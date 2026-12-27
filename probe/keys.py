@@ -16,7 +16,7 @@ class Scr(pyte.Screen):
         if 1049 in m: s.alt=False; s.erase_in_display(2); s.cursor_position()
         super().reset_mode(*m,**k)
 scr=Scr(96,30); st=pyte.ByteStream(scr); show=lambda: '\n'.join(l.rstrip() for l in scr.display).strip('\n')
-K={'down':b'\x1b[B','up':b'\x1b[A','enter':b'\r','esc':b'\x1b','int':b'\x03','space':b' ','burst':b'\x1b[B\x1b[B\x1b[B\x1b[A'}
+K={'left':b'\x1b[D','r':b'r','y':b'y','n':b'n','down':b'\x1b[B','up':b'\x1b[A','enter':b'\r','esc':b'\x1b','int':b'\x03','space':b' ','burst':b'\x1b[B\x1b[B\x1b[B\x1b[A'}
 todo=[k for k in sys.argv[1].split(',') if k]; t=time.time(); due=0; dead=False; raw=b''
 while time.time()-t<58:
     r,_,_=select.select([fd],[],[],.05)
@@ -29,7 +29,7 @@ while time.time()-t<58:
     if todo and time.time()>due:
         k=todo[0]
         if k[0]=='=':
-            if k[1:] not in show(): continue
+            if k[1:].replace(';',',') not in show(): continue
         elif k[0]=='!':
             if k[1:] in show(): continue
         elif k[0]=='@': open(S+'/pulls','w').write(k[1:])
@@ -39,4 +39,6 @@ while time.time()-t<58:
         else: os.write(fd,K[k])
         todo.pop(0); due=time.time()+(1 if k=='sleep' else .35)
 print('left over:',todo,'alt:',scr.alt,'cursor back:',raw.rfind(b'[?25h')>=raw.rfind(b'[?25l'))
+
+if not dead: os.kill(pid,signal.SIGTERM); time.sleep(8)
 rc=os.waitstatus_to_exitcode(os.waitpid(pid,0)[1]); print(show()[-700:]); sys.exit(rc if not todo else 99)
