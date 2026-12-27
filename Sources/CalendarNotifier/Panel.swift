@@ -57,9 +57,9 @@ struct Panel: View {
     }
 
     private var headerPillContent: HeaderPillContent? {
-        if updates.isInstalling { return .update }
+        if let status = updates.installStatus { return .update(status) }
         if let status = updates.checkStatus { return .check(status) }
-        return updates.isUnseen ? .update : nil
+        return updates.isUnseen ? .update(nil) : nil
     }
 
     /// One pill for the check and the update, so that it grows from one into the other.
@@ -69,7 +69,7 @@ struct Panel: View {
                 ZStack {
                     switch content {
                     case .check(let status): checkProgress(status)
-                    case .update: updateButton
+                    case .update(let status): updateButton(status)
                     }
                 }
                 .clipShape(.capsule)
@@ -79,7 +79,8 @@ struct Panel: View {
                 .padding(.trailing, 6)
             }
         }
-        .animation(reduceMotion ? nil : .smooth(duration: 0.3), value: headerPillContent)
+        // The app's usual animation does most of its change in the first moments, which makes a fade look like a jump.
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.35), value: headerPillContent)
     }
 
     private func checkProgress(_ status: Updates.CheckStatus) -> some View {
@@ -89,7 +90,6 @@ struct Panel: View {
                 .controlSize(.small)
                 .opacity(isDone ? 0 : 1)
             Checkmark()
-                .trim(from: 0, to: isDone ? 1 : 0)
                 .stroke(.secondary, style: StrokeStyle(lineWidth: 1.75, lineCap: .round, lineJoin: .round))
                 .frame(width: 12, height: 8.25)
                 .opacity(isDone ? 1 : 0)
@@ -99,7 +99,7 @@ struct Panel: View {
         .accessibilityLabel(isDone ? "Up to Date" : "Checking for Update")
     }
 
-    private var updateButton: some View {
+    private func updateButton(_ status: Updates.InstallStatus?) -> some View {
         Button(action: installUpdate) {
             HStack(spacing: 5) {
                 Image(nsImage: Self.updateIcon)
@@ -108,17 +108,17 @@ struct Panel: View {
                         if updates.isUnseen { Circle().fill(.red).frame(width: 5, height: 5) }
                     }
                     .accessibilityHidden(true)
-                Text(updates.isInstalling ? "Updating…" : "Update").font(.subheadline.weight(.medium))
+                Text(status?.rawValue ?? "Update").font(.subheadline.weight(.medium)).contentTransition(.opacity)
             }
             .padding(.leading, 8)
             // Leaves room for the close button, which sits on top so that the highlight fills the whole pill.
-            .padding(.trailing, updates.isInstalling ? 10 : 32)
+            .padding(.trailing, status == nil ? 32 : 10)
             .frame(height: 28)
         }
         .buttonStyle(HoverButtonStyle(shape: AnyShape(.capsule), highlightsOnHover: !isHoveringSkip.wrappedValue))
-        .disabled(updates.isInstalling)
+        .disabled(status != nil)
         .overlay(alignment: .trailing) {
-            if !updates.isInstalling {
+            if status == nil {
                 closeButton("Skip This Update") { animate { updates.skip() } }
                     .onHover { isHoveringSkip.wrappedValue = $0 }
                     .onDisappear { isHoveringSkip.wrappedValue = false }
@@ -143,8 +143,8 @@ struct Panel: View {
     private var settingsMenu: some View {
         Menu {
             if let release = updates.available {
-                Button(updates.isInstalling ? "Updating…" : "Update to \(release.version)", action: installUpdate)
-                    .disabled(updates.isInstalling)
+                Button(updates.installStatus?.rawValue ?? "Update to \(release.version)", action: installUpdate)
+                    .disabled(updates.installStatus != nil)
             } else {
                 Button(updates.checkStatus == .checking ? "Checking for Update…" : "Check for Update", action: checkForUpdate)
                     .disabled(updates.checkStatus != nil)
@@ -637,7 +637,9 @@ struct Panel: View {
 
     /// The header shows the progress, and the update if there is one.
     private func checkForUpdate() {
-        Task.immediate {
+        Task {
+            // The pill would fade in unseen while the menu is still closing.
+            try? await Task.sleep(for: .seconds(0.25))
             do { try await updates.checkNow() } catch {
                 showAlert("Could not check for an update", "Check your internet connection or try again later.")
             }
@@ -668,7 +670,7 @@ struct Panel: View {
 
 private enum HeaderPillContent: Equatable {
     case check(Updates.CheckStatus)
-    case update
+    case update(Updates.InstallStatus?)
 }
 
 private struct OptionalRows: Equatable {
