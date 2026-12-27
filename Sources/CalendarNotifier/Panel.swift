@@ -55,7 +55,13 @@ struct Panel: View {
         HStack {
             titleButton
             Spacer()
-            headerPill
+            HStack(spacing: 0) {
+                headerPill
+                warningIcons
+            }
+            // The app's usual animation does most of its change in the first moments, which makes a fade look like a jump.
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.35), value: headerPillContent)
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.35), value: shownWarningIcons)
             if isManagingAccounts.wrappedValue { doneButton } else { settingsMenu }
         }
     }
@@ -116,8 +122,41 @@ struct Panel: View {
                 .padding(.trailing, 6)
             }
         }
-        // The app's usual animation does most of its change in the first moments, which makes a fade look like a jump.
-        .animation(reduceMotion ? nil : .easeInOut(duration: 0.35), value: headerPillContent)
+    }
+
+    private var shownWarningIcons: WarningIcons {
+        switch headerPillContent {
+        // Too wide to fit beside the icons, but gone after a few seconds.
+        case .check(.upToDate), .updated: return WarningIcons()
+        default: break
+        }
+        let canCheckGitHub = gitHub.hasAccount && !gitHub.needsSignIn
+        return WarningIcons(
+            hasNotificationsOff: !notifications.isAllowed && !notifications.explainsOff,
+            hasRestriction: canCheckGitHub && gitHub.isStatusRestricted && !gitHub.explainsRestriction,
+            recheckStatus: canCheckGitHub ? gitHub.recheckStatus : nil)
+    }
+
+    /// What is left of the warnings at the top after you dismiss them, in the same order.
+    private var warningIcons: some View {
+        let icons = shownWarningIcons
+        return HStack(spacing: 6) {
+            if icons.hasNotificationsOff {
+                roundIcon("Notifications Are Off", action: notifications.explainOff) { Image(systemName: "bell.slash.fill") }
+            }
+            // On top of each other, so that one fades into the other in place.
+            ZStack {
+                if let status = icons.recheckStatus {
+                    recheckProgress(status)
+                } else if icons.hasRestriction {
+                    roundIcon("Check GitHub Status Again", isWarning: true, action: recheckGitHub) {
+                        Image(nsImage: Self.gitHubIcon).resizable().frame(width: 12, height: 12)
+                    }
+                }
+            }
+        }
+        // Taller than the title otherwise, which would make the header grow.
+        .padding(.vertical, -2)
     }
 
     private func checkProgress(_ status: Updates.CheckStatus) -> some View {
@@ -257,6 +296,7 @@ struct Panel: View {
     private var sections: some View {
         let rows = shownRows.wrappedValue ?? optionalRows
         return VStack(alignment: .leading, spacing: 14) {
+            if rows.explainsNotificationsOff || rows.explainsRestriction { warnings(rows) }
             if rows.isBusy {
                 busyPill
             } else if rows.offersBusy {
@@ -264,18 +304,9 @@ struct Panel: View {
             }
             upcoming(rows.agenda)
             section("Notifications") {
-                if rows.explainsNotificationsOff { notificationsOffMessage }
                 types
                     .disabled(!notifications.isAllowed)
                     .allowsHitTesting(notifications.isAllowed)
-            }
-            .overlay(alignment: .topTrailing) {
-                roundIcon(
-                    "bell.slash.fill", "Notifications Are Off",
-                    isShown: rows.areNotificationsOff && !rows.explainsNotificationsOff, action: notifications.explainOff)
-                    // In line with the icons in the account cards, and centered on the title, which is less tall.
-                    .padding(.trailing, 6)
-                    .offset(y: -3)
             }
             section("Accounts") { accountCards(rows) }
         }
@@ -284,10 +315,9 @@ struct Panel: View {
     private var optionalRows: OptionalRows {
         OptionalRows(
             agenda: Agenda(accounts.upcomingEvents, now: clock.now),
-            areNotificationsOff: !notifications.isAllowed, explainsNotificationsOff: notifications.explainsOff,
+            explainsNotificationsOff: notifications.explainsOff, explainsRestriction: gitHub.explainsRestriction,
             isRequestingCode: gitHub.isRequestingCode, signInCode: gitHub.signInCode,
-            hasGitHub: gitHub.hasAccount, isBusy: gitHub.isBusy, offersBusy: gitHub.offersBusy,
-            explainsRestriction: gitHub.explainsRestriction)
+            hasGitHub: gitHub.hasAccount, isBusy: gitHub.isBusy, offersBusy: gitHub.offersBusy)
     }
 
     private func section(_ title: String, @ViewBuilder content: () -> some View) -> some View {
@@ -440,9 +470,18 @@ struct Panel: View {
         return icon
     }
 
-    private var notificationsOffMessage: some View {
-        HStack(spacing: 4) {
-            Text("Notifications are off").fontWeight(.medium).foregroundStyle(Color.mutedRed)
+    private func warnings(_ rows: OptionalRows) -> some View {
+        GlassEffectContainer(spacing: 0) {
+            VStack(spacing: 8) {
+                if rows.explainsNotificationsOff { notificationsOffWarning }
+                if rows.explainsRestriction { restrictionWarning }
+            }
+        }
+    }
+
+    private var notificationsOffWarning: some View {
+        warning(color: .mutedRed, tint: .red.opacity(0.15), dismiss: notifications.dismissOff) {
+            Text("Notifications are off").fontWeight(.medium)
             Spacer(minLength: 0)
             Button(action: openNotificationSettings) {
                 Text("Open Settings")
@@ -453,12 +492,33 @@ struct Panel: View {
                     .background(.red.opacity(0.15), in: .capsule)
             }
             .buttonStyle(HoverButtonStyle(shape: AnyShape(.capsule)))
-            closeButton("Dismiss", action: notifications.dismissOff)
+        }
+    }
+
+    private var restrictionWarning: some View {
+        var link = AttributedString("Clear it on GitHub")
+        link.link = gitHub.profileURL
+        link.swiftUI.underlineStyle = .single
+        let text = AttributedString((GitHubError.statusRestricted.explanation ?? "") + " ") + link + AttributedString(".")
+        let color = Color.mutedYellow(in: colorScheme)
+        return warning(color: color, tint: .yellowTint(in: colorScheme), dismiss: gitHub.dismissRestriction) {
+            Text(text).font(.callout).tint(color).padding(.vertical, 4)
+            Spacer(minLength: 0)
+        }
+    }
+
+    private func warning(
+        color: Color, tint: Color, dismiss: @escaping () -> Void, @ViewBuilder content: () -> some View
+    ) -> some View {
+        HStack(alignment: .top, spacing: 4) {
+            HStack(spacing: 4, content: content)
+                .foregroundStyle(color)
+                .frame(minHeight: 24)
+            closeButton("Dismiss", action: dismiss)
         }
         .padding(.leading, 12)
-        .padding(.trailing, 4)
-        .frame(height: 32)
-        .glassEffect(.regular.tint(.red.opacity(0.15)), in: .capsule)
+        .padding([.trailing, .vertical], 4)
+        .glassEffect(.regular.tint(tint), in: .rect(cornerRadius: 16))
     }
 
     private func signInCard(_ code: String) -> some View {
@@ -532,8 +592,7 @@ struct Panel: View {
     private var gitHubAccount: some View {
         accountEntry(
             Self.gitHubID, name: gitHub.accountName ?? "GitHub", icon: Self.gitHubIcon, iconLabel: "GitHub",
-            needsSignIn: gitHub.needsSignIn, hasWarning: gitHub.isStatusRestricted,
-            recheckStatus: gitHub.recheckStatus, signIn: connectGitHub, recheck: recheckGitHub, remove: disconnectGitHub
+            needsSignIn: gitHub.needsSignIn, signIn: connectGitHub, remove: disconnectGitHub
         ) {
             CheckRow(name: "Sync Busy Status From Calendar OOO", isOn: gitHub.isSyncOn, toggle: toggleGitHubSync)
             statusLine(gitHub.problem, lastChecked: gitHub.lastChecked)
@@ -554,9 +613,8 @@ struct Panel: View {
     }
 
     private func accountEntry(
-        _ id: String, name: String, icon: NSImage, iconLabel: String, needsSignIn: Bool, hasWarning: Bool = false,
-        recheckStatus: GitHub.RecheckStatus? = nil, signIn: @escaping () -> Void, recheck: @escaping () -> Void = {},
-        remove: @escaping () -> Void, @ViewBuilder content: () -> some View
+        _ id: String, name: String, icon: NSImage, iconLabel: String, needsSignIn: Bool,
+        signIn: @escaping () -> Void, remove: @escaping () -> Void, @ViewBuilder content: () -> some View
     ) -> some View {
         let isManaging = isManagingAccounts.wrappedValue
         let isCollapsed = settings.collapsedAccounts.contains(id)
@@ -578,89 +636,56 @@ struct Panel: View {
                     Spacer(minLength: 0)
                 }
                 .padding(6)
-                .padding(.trailing, needsSignIn || hasWarning || recheckStatus != nil ? 26 : 0)
+                .padding(.trailing, needsSignIn ? 26 : 0)
             }
             .buttonStyle(HoverButtonStyle(highlight: .clear))
             .disabled(isManaging)
             .accessibilityValue(isCollapsed || isManaging ? "Collapsed" : "Expanded")
             .overlay(alignment: .trailing) {
-                roundIcon("arrow.clockwise", "Sign In Again", isShown: needsSignIn && !isManaging, action: signIn)
-            }
-            .overlay(alignment: .trailing) {
-                ZStack {
-                    roundIcon(
-                        "exclamationmark", "Show Problem", isWarning: true,
-                        isShown: hasWarning && recheckStatus == nil && !needsSignIn && !isManaging, action: recheck)
-                    if let recheckStatus, !needsSignIn, !isManaging { recheckProgress(recheckStatus) }
-                }
-                .animation(reduceMotion ? nil : .easeInOut(duration: 0.35), value: recheckStatus)
+                accountIcon("arrow.clockwise", "Sign In Again", isShown: needsSignIn && !isManaging, action: signIn)
             }
             .overlay(alignment: .leading) {
-                roundIcon("minus", "Remove \(name)", isShown: isManaging, action: remove)
-            }
-            if id == Self.gitHubID {
-                restrictionMessage
-                    .unfolded((shownRows.wrappedValue ?? optionalRows).explainsRestriction && !isManaging)
+                accountIcon("minus", "Remove \(name)", isShown: isManaging, action: remove)
             }
             VStack(alignment: .leading, spacing: 0, content: content)
                 .unfolded(!isManaging && !isCollapsed)
         }
     }
 
-    private var restrictionMessage: some View {
-        var link = AttributedString("Clear it on GitHub")
-        link.link = gitHub.profileURL
-        link.swiftUI.underlineStyle = .single
-        let text = AttributedString((GitHubError.statusRestricted.explanation ?? "") + " ") + link + AttributedString(".")
-        return HStack(alignment: .top, spacing: 4) {
-            Text(text)
-                .font(.callout)
-                .foregroundStyle(Color.mutedYellow(in: colorScheme))
-                .tint(.mutedYellow(in: colorScheme))
-                .padding(.vertical, 4)
-            Spacer(minLength: 0)
-            closeButton("Dismiss", action: gitHub.dismissRestriction)
-        }
-        .padding(.leading, 10)
-        .padding([.trailing, .vertical], 4)
-        .background(Color.yellowTint(in: colorScheme), in: .rect(cornerRadius: 10))
-        .padding(.top, 2)
-        .padding(.bottom, 4)
-    }
-
     private func recheckProgress(_ status: GitHub.RecheckStatus) -> some View {
         let isDone = status == .worked
         return spinnerOrCheckmark(isDone: isDone)
             .frame(width: 20, height: 20)
-            .padding(.horizontal, 5)
-            // A second click would otherwise collapse the account below.
-            .contentShape(.rect)
-            .onTapGesture {}
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(isDone ? "GitHub Status Checked" : "Checking GitHub Status")
     }
 
-    private func roundIcon(
-        _ symbol: String, _ label: String, isWarning: Bool = false, isShown: Bool, action: @escaping () -> Void
-    ) -> some View {
-        Button(action: action) {
+    private func accountIcon(_ symbol: String, _ label: String, isShown: Bool, action: @escaping () -> Void) -> some View {
+        roundIcon(label, action: action) {
             Image(systemName: symbol)
-                .font(.system(size: 10, weight: .bold))
                 // The arrowhead sticks out at the top and pushes the ring below the middle.
                 .offset(y: symbol == "arrow.clockwise" ? -1 : 0)
+        }
+        .padding(.horizontal, 5)
+        .scaleEffect(isShown ? 1 : 0.5)
+        .opacity(isShown ? 1 : 0)
+        .disabled(!isShown)
+        .allowsHitTesting(isShown)
+        .accessibilityHidden(!isShown)
+    }
+
+    private func roundIcon(
+        _ label: String, isWarning: Bool = false, action: @escaping () -> Void, @ViewBuilder icon: () -> some View
+    ) -> some View {
+        Button(action: action) {
+            icon()
+                .font(.system(size: 10, weight: .bold))
                 .foregroundStyle(isWarning ? .mutedYellow(in: colorScheme) : Color.mutedRed)
                 .frame(width: 20, height: 20)
                 .background(isWarning ? .yellowTint(in: colorScheme) : Color.red.opacity(0.15), in: .circle)
         }
         .buttonStyle(HoverButtonStyle(shape: AnyShape(.circle)))
         .help(label)
-        .padding(.horizontal, 5)
-        // The warning only fades, because the spinner takes its place.
-        .scaleEffect(isShown || isWarning ? 1 : 0.5)
-        .opacity(isShown ? 1 : 0)
-        .disabled(!isShown)
-        .allowsHitTesting(isShown)
-        .accessibilityHidden(!isShown)
         .accessibilityLabel(label)
     }
 
@@ -775,7 +800,7 @@ struct Panel: View {
     private func attempt(_ failure: String, _ work: @escaping () async throws -> Void) {
         Task.immediate {
             do { try await work() } catch GitHubError.statusRestricted {
-                // The account shows a message for it.
+                // A warning at the top shows it.
             } catch {
                 Log.failure("do what you clicked for GitHub", error)
                 showAlert(failure, error.explanation ?? Self.connectionAdvice)
@@ -854,16 +879,21 @@ private enum HeaderPillContent: Equatable {
     case updated(String)
 }
 
+private struct WarningIcons: Equatable {
+    var hasNotificationsOff = false
+    var hasRestriction = false
+    var recheckStatus: GitHub.RecheckStatus?
+}
+
 private struct OptionalRows: Equatable {
     let agenda: Agenda
-    let areNotificationsOff: Bool
     let explainsNotificationsOff: Bool
+    let explainsRestriction: Bool
     let isRequestingCode: Bool
     let signInCode: String?
     let hasGitHub: Bool
     let isBusy: Bool
     let offersBusy: Bool
-    let explainsRestriction: Bool
 }
 
 private struct CheckRow: View {
