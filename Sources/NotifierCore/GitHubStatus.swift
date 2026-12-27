@@ -19,19 +19,20 @@ public struct GitHubStatus: Equatable, Sendable {
     }
 }
 
-public enum GitHubError: Error, LocalizedError {
+public enum GitHubError: ExplainedError {
     case tokenRejected
     /// The status is only shown to an organization that doesn't let the app in.
     case statusRestricted
+    /// The reason is for the log.
     case failed(String)
 
-    public var errorDescription: String? {
+    public var explanation: String? {
         switch self {
         case .tokenRejected: return "GitHub did not accept the sign-in. Sign in to GitHub again."
         case .statusRestricted:
             return "Your current GitHub status is scoped to an organization that the app can't access. "
                 + "Clear it on GitHub so the app can read and update it."
-        case .failed(let reason): return "GitHub had a problem: \(reason)"
+        case .failed: return nil
         }
     }
 }

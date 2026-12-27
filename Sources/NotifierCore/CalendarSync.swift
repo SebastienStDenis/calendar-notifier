@@ -2,12 +2,9 @@ import Foundation
 
 public typealias Transport = @Sendable (URLRequest) async throws -> (Data, Int)
 
-public struct HTTPError: Error, LocalizedError {
+public struct HTTPError: Error {
     public var status: Int
     public var body: String
-    public var errorDescription: String? { 
-        status == 403 ? "Google did not allow access to this calendar" : "Google had a problem. Trying again in a minute."
-    }
 }
 
 public struct CalendarInfo: Decodable, Sendable {

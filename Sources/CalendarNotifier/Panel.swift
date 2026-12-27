@@ -10,6 +10,7 @@ struct Panel: View {
     let updates: Updates
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorScheme) private var colorScheme
     private let isManagingAccounts = State(initialValue: false)
     private let showsMoreEvents = State(initialValue: false)
     private let isHoveringSkip = State(initialValue: false)
@@ -449,7 +450,7 @@ struct Panel: View {
                     color: calendar.color.flatMap(Color.init(hex:)) ?? .accentColor
                 ) { toggle(calendar, in: account) }
             }
-            statusLine(accounts.problems[account.email] ?? lastChecked(accounts.lastChecked[account.email]))
+            statusLine(accounts.problems[account.email], lastChecked: accounts.lastChecked[account.email])
         }
     }
 
@@ -462,7 +463,7 @@ struct Panel: View {
             signIn: connectGitHub, showWarning: showRestrictedStatus, remove: disconnectGitHub
         ) {
             CheckRow(name: "Sync Busy Status From Calendar OOO", isOn: gitHub.isSyncOn, toggle: toggleGitHubSync)
-            statusLine(gitHub.problem ?? lastChecked(gitHub.lastChecked))
+            statusLine(gitHub.problem, lastChecked: gitHub.lastChecked)
         }
         .task { if gitHub.accountName == nil { await gitHub.loadAccountName() } }
     }
@@ -514,7 +515,7 @@ struct Panel: View {
             }
             .overlay(alignment: .trailing) {
                 roundIcon(
-                    "exclamationmark", "Show Problem", color: .yellow,
+                    "exclamationmark", "Show Problem", isWarning: true,
                     isShown: hasWarning && !needsSignIn && !isManaging, action: showWarning)
             }
             .overlay(alignment: .leading) {
@@ -526,17 +527,16 @@ struct Panel: View {
     }
 
     private func roundIcon(
-        _ symbol: String, _ label: String, color: Color = .red, isShown: Bool, action: @escaping () -> Void
+        _ symbol: String, _ label: String, isWarning: Bool = false, isShown: Bool, action: @escaping () -> Void
     ) -> some View {
         Button(action: action) {
             Image(systemName: symbol)
                 .font(.system(size: 10, weight: .bold))
                 // The arrowhead sticks out at the top and pushes the ring below the middle.
                 .offset(y: symbol == "arrow.clockwise" ? -1 : 0)
-                .foregroundStyle(color.mix(with: .primary, by: 0.5))
+                .foregroundStyle(isWarning ? .mutedYellow(in: colorScheme) : Color.mutedRed)
                 .frame(width: 20, height: 20)
-                // Yellow is so light that it needs more.
-                .background(color.opacity(color == .yellow ? 0.3 : 0.15), in: .circle)
+                .background(isWarning ? .yellowTint(in: colorScheme) : Color.red.opacity(0.15), in: .circle)
         }
         .buttonStyle(HoverButtonStyle(shape: AnyShape(.circle)))
         .help(label)
@@ -549,8 +549,9 @@ struct Panel: View {
         .accessibilityLabel(label)
     }
 
-    private func statusLine(_ text: String) -> some View {
-        Text(text)
+    private func statusLine(_ problem: CheckProblem?, lastChecked: Date?) -> some View {
+        let text = statusText(problem, lastChecked: lastChecked)
+        return Text(text)
             .font(.caption)
             .foregroundStyle(.secondary)
             .lineLimit(1)
@@ -560,10 +561,12 @@ struct Panel: View {
             .padding(.bottom, 5)
     }
 
-    private func lastChecked(_ date: Date?) -> String {
-        guard let date else { return "Not checked yet" }
-        let isToday = Calendar.current.isDateInToday(date)
-        return "Last checked \(date.formatted(date: isToday ? .omitted : .abbreviated, time: .shortened))"
+    private func statusText(_ problem: CheckProblem?, lastChecked: Date?) -> String {
+        if case .explained(let text) = problem { return text }
+        guard let lastChecked else { return problem == nil ? "Not checked yet" : "Could not check" }
+        let isToday = Calendar.current.isDateInToday(lastChecked)
+        let time = lastChecked.formatted(date: isToday ? .omitted : .abbreviated, time: .shortened)
+        return problem == nil ? "Last checked \(time)" : "Could not check since \(time)"
     }
 
     private func animate(_ change: () -> Void) {
@@ -585,7 +588,8 @@ struct Panel: View {
         do {
             try accounts.toggleCalendar(calendar.id, email: account.email)
         } catch {
-            showAlert("Could not save this setting", error.localizedDescription)
+            Log.failure("save a calendar setting", error)
+            showAlert("Could not save this setting", "Try again later.")
         }
         Task { await accounts.checkAll() }
     }
@@ -618,7 +622,8 @@ struct Panel: View {
                 await accounts.checkAll()
             } catch SignInError.cancelled {
             } catch {
-                showAlert("Could not sign in", error.localizedDescription)
+                Log.failure("sign in to Google", error)
+                showAlert("Could not sign in", error.explanation ?? Self.connectionAdvice)
             }
         }
     }
@@ -641,7 +646,9 @@ struct Panel: View {
 
     private func showRestrictedStatus() {
         showAlert(
-            "Calendar Notifier could not access your GitHub status", GitHubError.statusRestricted.localizedDescription)
+            "Calendar Notifier could not access your GitHub status",
+            GitHubError.statusRestricted.explanation ?? Self.connectionAdvice,
+            link: ("Open GitHub", gitHub.profileURL))
     }
 
     private func openGitHub(copying code: String) {
@@ -651,10 +658,13 @@ struct Panel: View {
         NSWorkspace.shared.open(URL(string: "https://github.com/login/device")!)
     }
 
+    private static let connectionAdvice = "Check your internet connection or try again later."
+
     private func attempt(_ failure: String, _ work: @escaping () async throws -> Void) {
         Task.immediate {
             do { try await work() } catch GitHubError.statusRestricted { showRestrictedStatus() } catch {
-                showAlert(failure, error.localizedDescription)
+                Log.failure("do what you clicked for GitHub", error)
+                showAlert(failure, error.explanation ?? Self.connectionAdvice)
             }
         }
     }
@@ -663,7 +673,9 @@ struct Panel: View {
         dismiss()
         Task {
             if await !accounts.showTest() {
-                showAlert("No event to test with", "The test needs an upcoming event that has a set time and does not repeat.")
+                showAlert(
+                    "No event to test with",
+                    "Add an upcoming event that isn't all-day or repeating, then try again in a minute.")
             }
         }
     }
@@ -674,7 +686,7 @@ struct Panel: View {
             // The pill would fade in unseen while the menu is still closing.
             try? await Task.sleep(for: .seconds(0.25))
             do { try await updates.checkNow() } catch {
-                showAlert("Could not check for an update", "Check your internet connection or try again later.")
+                showAlert("Could not check for an update", Self.connectionAdvice)
             }
         }
     }
@@ -682,7 +694,7 @@ struct Panel: View {
     private func installUpdate() {
         Task.immediate {
             do { try await updates.install() } catch {
-                showAlert("Could not update", "Check your internet connection or try again later.")
+                showAlert("Could not update", Self.connectionAdvice)
             }
         }
     }
@@ -696,7 +708,8 @@ struct Panel: View {
         do {
             try settings.setOpensAtLogin(isOn)
         } catch {
-            showAlert("Could not change this setting", error.localizedDescription)
+            Log.failure("change opening at login", error)
+            showAlert("Could not change this setting", "Try again later.")
         }
     }
 }
@@ -838,6 +851,14 @@ private extension View {
 
 extension Color {
     static let mutedRed = Color.red.mix(with: .primary, by: 0.5)
+    /// Mixing yellow like the red would turn it into olive.
+    static func mutedYellow(in scheme: ColorScheme) -> Color {
+        scheme == .dark ? Color(red: 1, green: 0.87, blue: 0.34) : Color(red: 0.48, green: 0.36, blue: 0)
+    }
+    /// As faint as the red, it would look beige in light mode.
+    static func yellowTint(in scheme: ColorScheme) -> Color {
+        Color(red: 1, green: 0.84, blue: 0).opacity(scheme == .dark ? 0.15 : 0.45)
+    }
     static let busyOrange = Color.orange.mix(with: .primary, by: 0.4)
 
     init?(hex: String) {

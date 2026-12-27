@@ -7,7 +7,7 @@ final class GitHub {
     private(set) var status: GitHubStatus?
     /// The code to enter on GitHub while connecting.
     private(set) var signInCode: String?
-    private(set) var problem: String?
+    private(set) var problem: CheckProblem?
     /// The status is scoped to an organization that blocks the app. Stays set until a check works.
     private(set) var isStatusRestricted = false
     private(set) var lastChecked: Date?
@@ -48,6 +48,12 @@ final class GitHub {
     var hasUnseenRestriction: Bool { hasAccount && isRestrictionUnseen }
 
     func markRestrictionSeen() { isRestrictionUnseen = false }
+
+    /// Where you can clear the status. Without the name, the home page has a menu for it.
+    var profileURL: URL {
+        let home = URL(string: "https://github.com")!
+        return accountName.map { home.appending(path: $0) } ?? home
+    }
 
     var isRequestingCode: Bool { signInTask != nil && signInCode == nil }
 
@@ -218,7 +224,7 @@ final class GitHub {
                 // A click shows a popup. The app tries every minute, so only its first time counts as unseen.
                 isRestrictionUnseen = isAutomatic && (isRestrictionUnseen || !isStatusRestricted)
                 isStatusRestricted = true
-                problem = nil
+                problem = .failed
                 throw GitHubError.statusRestricted
             } catch {
                 if case GitHubError.tokenRejected = error {
@@ -226,7 +232,8 @@ final class GitHub {
                     problem = nil
                     status = nil
                 } else {
-                    problem = error.localizedDescription
+                    problem = .failed
+                    Log.failure("check or change the GitHub status", error)
                 }
                 throw error
             }

@@ -79,7 +79,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func application(_ application: NSApplication, open urls: [URL]) {
         for url in urls where !accounts.finishSignIn(url) {
-            showAlert("This sign-in link is not active", "If your account is not in the Calendar Notifier menu, add it again.")
+            showAlert("Could not finish signing in to Google", "Try again from the Calendar Notifier menu.")
         }
     }
 
