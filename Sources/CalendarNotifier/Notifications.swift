@@ -5,27 +5,42 @@ import UserNotifications
 @MainActor
 @Observable
 final class Notifications: NSObject, UNUserNotificationCenterDelegate {
-    private(set) var isAllowed = true
-    /// Saved, so that restarting the app does not bring the message and the dot back.
-    private var isOffDismissed = UserDefaults.standard.bool(forKey: "notificationsOffDismissed") {
-        didSet { UserDefaults.standard.set(isOffDismissed, forKey: "notificationsOffDismissed") }
+    /// What a check can change.
+    private struct Checked {
+        var isAllowed = true
+        /// Saved, so that restarting the app does not bring the message and the dot back.
+        var isOffDismissed = UserDefaults.standard.bool(forKey: "notificationsOffDismissed") {
+            didSet { UserDefaults.standard.set(isOffDismissed, forKey: "notificationsOffDismissed") }
+        }
+        var isOffReopened = false
     }
-    private var isOffReopened = false
+
+    private var results = Results(Checked())
     /// Looked up when needed, because it crashes in tests, which do not run in an app.
     private var center: UNUserNotificationCenter { .current() }
 
+    func holdResults() { results.hold() }
+
+    func releaseResults() { results.release() }
+
+    var isAllowed: Bool { results.shown.isAllowed }
+
     /// From when they are turned off until you dismiss the message about it.
-    var isOffUndismissed: Bool { !isAllowed && !isOffDismissed }
+    var isOffUndismissed: Bool { !isAllowed && !results.shown.isOffDismissed }
 
     /// The message in the menu. Bringing it back does not bring back the dot.
-    var explainsOff: Bool { !isAllowed && (!isOffDismissed || isOffReopened) }
+    var explainsOff: Bool { !isAllowed && (!results.shown.isOffDismissed || results.shown.isOffReopened) }
 
     func dismissOff() {
-        isOffDismissed = true
-        isOffReopened = false
+        results.latest.isOffDismissed = true
+        results.latest.isOffReopened = false
+        results.release()
     }
 
-    func explainOff() { isOffReopened = true }
+    func explainOff() {
+        results.latest.isOffReopened = true
+        results.release()
+    }
 
     func start() {
         center.delegate = self
@@ -36,11 +51,11 @@ final class Notifications: NSObject, UNUserNotificationCenterDelegate {
     }
 
     func refreshPermission() async {
-        isAllowed = await center.notificationSettings().authorizationStatus == .authorized
+        results.latest.isAllowed = await center.notificationSettings().authorizationStatus == .authorized
         // Turning them off again is news.
-        if isAllowed, isOffDismissed {
-            isOffDismissed = false
-            isOffReopened = false
+        if results.latest.isAllowed, results.latest.isOffDismissed {
+            results.latest.isOffDismissed = false
+            results.latest.isOffReopened = false
         }
     }
 

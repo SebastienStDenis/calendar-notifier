@@ -10,24 +10,37 @@ enum CheckProblem {
 @MainActor
 @Observable
 final class Accounts {
-    private(set) var states = Storage.loadAccounts()
-    private(set) var problems: [String: CheckProblem] = [:]
-    private(set) var lastChecked: [String: Date] = [:]
-    var readsOutOfOffice = false {
-        didSet { if !readsOutOfOffice { outOfOffice = [:] } }
-    }
-    private var outOfOffice: [String: [OutOfOffice]] = [:]
-    /// By account, then by calendar.
-    private var upcoming: [String: [String: [GoogleEvent]]] = [:]
+    /// What a check can change.
+    private struct Checked {
+        var states = Storage.loadAccounts()
+        var problems: [String: CheckProblem] = [:]
+        var lastChecked: [String: Date] = [:]
+        var expiredSignIns: Set<String> = []
+        var outOfOffice: [String: [OutOfOffice]] = [:]
+        /// By account, then by calendar.
+        var upcoming: [String: [String: [GoogleEvent]]] = [:]
 
-    private var emails: Set<String> { Set(states.map(\.email)) }
+        var emails: Set<String> { Set(states.map(\.email)) }
+
+        var haveOutOfOffice: Bool { states.allSatisfy { outOfOffice[$0.email] != nil } }
+    }
+
+    private var results = Results(Checked())
+
+    private var latest: Checked {
+        get { results.latest }
+        set { results.latest = newValue }
+    }
+
+    var readsOutOfOffice = false {
+        didSet { if !readsOutOfOffice { latest.outOfOffice = [:] } }
+    }
 
     private let notifications: Notifications
     private let settings: Settings
     private let auth: GoogleAuth
     private let sync: CalendarSync
     private var accessTokens: [String: GoogleAuth.AccessToken] = [:]
-    private var expiredSignIns: Set<String> = []
     private var googleSignIn: GoogleSignIn?
     private var checkTask: Task<Void, Never>?
     private var shouldCheckAgain = false
@@ -63,27 +76,38 @@ final class Accounts {
 
         try Storage.saveRefreshToken(refreshToken, for: email)
         accessTokens[email] = nil
-        expiredSignIns.remove(email)
-        problems[email] = nil
-        if !states.contains(where: { $0.email == email }) {
+        latest.expiredSignIns.remove(email)
+        latest.problems[email] = nil
+        if !latest.states.contains(where: { $0.email == email }) {
             let account = AccountState(email: email)
             try save(account)
-            states.append(account)
+            latest.states.append(account)
         }
+        results.release()
     }
+
+    var states: [AccountState] { results.shown.states }
+
+    var problems: [String: CheckProblem] { results.shown.problems }
+
+    var lastChecked: [String: Date] { results.shown.lastChecked }
 
     var needSignIn: Bool { states.contains { needsSignIn($0.email) } }
 
-    func needsSignIn(_ email: String) -> Bool { expiredSignIns.contains(email) }
+    func needsSignIn(_ email: String) -> Bool { results.shown.expiredSignIns.contains(email) }
 
-    var allOutOfOffice: [OutOfOffice] { outOfOffice.values.flatMap { $0 } }
+    var allOutOfOffice: [OutOfOffice] { latest.outOfOffice.values.flatMap { $0 } }
 
-    var haveOutOfOffice: Bool { states.allSatisfy { outOfOffice[$0.email] != nil } }
+    var haveOutOfOffice: Bool { latest.haveOutOfOffice }
+
+    var showsOutOfOffice: Bool { results.shown.haveOutOfOffice }
 
     var upcomingEvents: [UpcomingEvent] {
-        states.flatMap { account in
+        let shown = results.shown
+        let emails = shown.emails
+        return shown.states.flatMap { account in
             account.calendars.filter(\.isOn).flatMap { calendar in
-                (upcoming[account.email]?[calendar.id] ?? [])
+                (shown.upcoming[account.email]?[calendar.id] ?? [])
                     .compactMap {
                         UpcomingEvent(
                             $0, account: account.email, calendarID: calendar.id, color: calendar.color, emails: emails)
@@ -92,23 +116,29 @@ final class Accounts {
         }
     }
 
+    func holdResults() { results.hold() }
+
+    func releaseResults() { results.release() }
+
     func remove(_ email: String) {
-        states.removeAll { $0.email == email }
-        upcoming[email] = nil
-        outOfOffice[email] = nil
+        latest.states.removeAll { $0.email == email }
+        latest.upcoming[email] = nil
+        latest.outOfOffice[email] = nil
         accessTokens[email] = nil
-        expiredSignIns.remove(email)
-        problems[email] = nil
-        lastChecked[email] = nil
+        latest.expiredSignIns.remove(email)
+        latest.problems[email] = nil
+        latest.lastChecked[email] = nil
+        results.release()
         Storage.remove(email)
     }
 
     func toggleCalendar(_ id: String, email: String) throws {
-        guard let account = states.firstIndex(where: { $0.email == email }),
-              let calendar = states[account].calendars.firstIndex(where: { $0.id == id }) else { return }
-        states[account].calendars[calendar].toggle()
-        upcoming[email]?[id] = nil
-        try save(states[account])
+        guard let account = latest.states.firstIndex(where: { $0.email == email }),
+              let calendar = latest.states[account].calendars.firstIndex(where: { $0.id == id }) else { return }
+        latest.states[account].calendars[calendar].toggle()
+        latest.upcoming[email]?[id] = nil
+        results.release()
+        try save(latest.states[account])
     }
 
     /// During another check, waits for it and for one more, which sees what changed since it started.
@@ -119,7 +149,7 @@ final class Accounts {
             while shouldCheckAgain {
                 shouldCheckAgain = false
                 recentlyShown = recentlyShown.filter { $0.value.date > .now - 180 }
-                for state in states { await check(state.email) }
+                for state in latest.states { await check(state.email) }
             }
         }
         checkTask = task
@@ -128,9 +158,9 @@ final class Accounts {
 
     func showTest() async -> Bool {
         recentlyShown = [:]
-        let upcoming = states.flatMap { state in
+        let upcoming = latest.states.flatMap { state in
             state.calendars.compactMap { calendar in
-                calendar.nextEvent(after: .now, emails: emails).map { (state.email, calendar, $0) }
+                calendar.nextEvent(after: .now, emails: latest.emails).map { (state.email, calendar, $0) }
             }
         }
         guard let (email, calendar, event) = upcoming.min(by: { $0.2.start!.date < $1.2.start!.date })
@@ -146,28 +176,28 @@ final class Accounts {
     }
 
     private func check(_ email: String) async {
-        guard states.contains(where: { $0.email == email }) else { return }
+        guard latest.states.contains(where: { $0.email == email }) else { return }
         do {
             let token = try await accessToken(for: email)
             let list = try await sync.calendars(accessToken: token)
-            guard let index = states.firstIndex(where: { $0.email == email }) else { return }
-            let before = states[index].calendars
-            states[index].update(with: list)
-            if states[index].calendars != before { try save(states[index]) }
+            guard let index = latest.states.firstIndex(where: { $0.email == email }) else { return }
+            let before = latest.states[index].calendars
+            latest.states[index].update(with: list)
+            if latest.states[index].calendars != before { try save(latest.states[index]) }
 
             var failed: [String] = []
-            if readsOutOfOffice, let main = states[index].calendars.first(where: \.isPrimary) {
+            if readsOutOfOffice, let main = latest.states[index].calendars.first(where: \.isPrimary) {
                 do {
                     let events = try await sync.outOfOffice(in: main.id, accessToken: token, now: .now)
-                    guard states.contains(where: { $0.email == email }) else { return }
-                    if readsOutOfOffice { outOfOffice[email] = events }
+                    guard latest.states.contains(where: { $0.email == email }) else { return }
+                    if readsOutOfOffice { latest.outOfOffice[email] = events }
                 } catch {
                     Log.failure("check out of office events", error)
                     failed.append("Out of office")
                 }
             }
-            guard let index = states.firstIndex(where: { $0.email == email }) else { return }
-            for calendar in states[index].calendars where calendar.isOn {
+            guard let index = latest.states.firstIndex(where: { $0.email == email }) else { return }
+            for calendar in latest.states[index].calendars where calendar.isOn {
                 do {
                     try await check(calendar, email: email, token: token)
                     try await loadUpcoming(calendar.id, email: email, token: token)
@@ -176,15 +206,15 @@ final class Accounts {
                     failed.append(calendar.name)
                 }
             }
-            guard states.contains(where: { $0.email == email }) else { return }
-            expiredSignIns.remove(email)
-            problems[email] = failed.isEmpty ? nil : .explained("Could not check: \(failed.joined(separator: ", "))")
-            if failed.isEmpty { lastChecked[email] = .now }
-        } catch where !states.contains(where: { $0.email == email }) {
+            guard latest.states.contains(where: { $0.email == email }) else { return }
+            latest.expiredSignIns.remove(email)
+            latest.problems[email] = failed.isEmpty ? nil : .explained("Could not check: \(failed.joined(separator: ", "))")
+            if failed.isEmpty { latest.lastChecked[email] = .now }
+        } catch where !latest.states.contains(where: { $0.email == email }) {
             // The account was removed while Google was answering.
         } catch AuthError.signInExpired {
-            problems[email] = nil
-            if expiredSignIns.insert(email).inserted {
+            latest.problems[email] = nil
+            if latest.expiredSignIns.insert(email).inserted {
                 await notifications.show(
                     title: "Sign in again",
                     body: "Google signed you out of \(email). Sign in again from the Calendar Notifier menu.")
@@ -192,30 +222,30 @@ final class Accounts {
         } catch {
             if (error as? HTTPError)?.status == 401 { accessTokens[email] = nil }
             Log.failure("check a Google account", error)
-            problems[email] = error.explanation.map(CheckProblem.explained) ?? .failed
+            latest.problems[email] = error.explanation.map(CheckProblem.explained) ?? .failed
         }
     }
 
     private func loadUpcoming(_ id: String, email: String, token: String) async throws {
         let events = try await sync.upcoming(in: id, accessToken: token, now: .now)
         // The calendar may have been switched off, or its account removed, while Google was answering.
-        guard states.first(where: { $0.email == email })?.calendars.first(where: { $0.id == id })?.isOn == true else { return }
-        upcoming[email, default: [:]][id] = events
+        guard latest.states.first(where: { $0.email == email })?.calendars.first(where: { $0.id == id })?.isOn == true else { return }
+        latest.upcoming[email, default: [:]][id] = events
     }
 
     private func check(_ calendar: SavedCalendar, email: String, token: String) async throws {
         var synced = calendar
         let changes = try await sync.run(
-            &synced, emails: emails, enabled: settings.enabledTypes, accessToken: token, now: .now)
+            &synced, emails: latest.emails, enabled: settings.enabledTypes, accessToken: token, now: .now)
 
         // The calendar may have been switched off, or its account removed, while Google was answering.
-        guard let account = states.firstIndex(where: { $0.email == email }),
-              let index = states[account].calendars.firstIndex(where: { $0.id == calendar.id }),
-              states[account].calendars[index].isOn,
-              states[account].calendars[index].syncToken == calendar.syncToken else { return }
-        states[account].calendars[index] = synced
+        guard let account = latest.states.firstIndex(where: { $0.email == email }),
+              let index = latest.states[account].calendars.firstIndex(where: { $0.id == calendar.id }),
+              latest.states[account].calendars[index].isOn,
+              latest.states[account].calendars[index].syncToken == calendar.syncToken else { return }
+        latest.states[account].calendars[index] = synced
         let needsSave = unsavedAccounts.contains(email) || calendar.lastSync == nil || synced.events != calendar.events
-        let saved = Result { if needsSave { try save(states[account]) } }
+        let saved = Result { if needsSave { try save(latest.states[account]) } }
 
         for change in changes {
             var occurrence: GoogleEvent?
@@ -232,7 +262,7 @@ final class Accounts {
     }
 
     private func show(_ change: Change, occurrence: GoogleEvent?, calendar: SavedCalendar, email: String) async {
-        let text = NotificationText(change: change, occurrence: occurrence, emails: emails)
+        let text = NotificationText(change: change, occurrence: occurrence, emails: latest.emails)
         // Another calendar's copy can leave out the guests, so it wouldn't say it is an invitation.
         let action = change.kind == .added ? "" : text.subtitle
         let key = [change.event.iCalUID ?? change.event.id, text.title, action, text.body].joined(separator: "\n")

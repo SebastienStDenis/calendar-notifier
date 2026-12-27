@@ -17,7 +17,6 @@ struct Panel: View {
     /// The refreshes and checks for an update that the title sweeps for.
     private let titleTasks = State(initialValue: 0)
     private let sweepStart = State<Date?>(initialValue: nil)
-    private let hadUpdateBeforeSweep = State(initialValue: false)
     /// Follows `optionalRows` with an animation. Animating in place would not resize the window smoothly.
     private let shownRows = State<OptionalRows?>(initialValue: nil)
 
@@ -117,9 +116,7 @@ struct Panel: View {
     private var showsUpdatePill: Bool {
         if updates.installStatus != nil { return true }
         // An announcement leaves no room for it beside the warning icons.
-        guard updates.isUnseen, updates.announcement == nil else { return false }
-        // A new update waits for the title to finish.
-        return sweepStart.wrappedValue == nil || hadUpdateBeforeSweep.wrappedValue
+        return updates.isUnseen && updates.announcement == nil
     }
 
     private func updatePill(_ status: Updates.InstallStatus?) -> some View {
@@ -825,7 +822,6 @@ struct Panel: View {
         Task.immediate {
             await sweepTitle {
                 async let updateCheck: Void = updates.check()
-                clock.refresh()
                 await notifications.refreshPermission()
                 await accounts.checkAll()
                 // Comes after the calendars, which tell whether you are out of office.
@@ -835,15 +831,28 @@ struct Panel: View {
         }
     }
 
-    /// Ends with a whole sweep, also when the work fails.
+    /// Ends with a whole sweep, also when the work fails. Everything that changed shows at that moment, in the menu and in
+    /// the menu bar.
     private func sweepTitle(during work: () async throws -> Void) async rethrows {
-        if sweepStart.wrappedValue == nil { hadUpdateBeforeSweep.wrappedValue = updates.isUnseen }
+        if sweepStart.wrappedValue == nil {
+            accounts.holdResults()
+            gitHub.holdResults()
+            notifications.holdResults()
+            updates.holdResults()
+        }
         let start = sweepStart.wrappedValue ?? .now
         sweepStart.wrappedValue = start
         titleTasks.wrappedValue += 1
         defer {
             titleTasks.wrappedValue -= 1
-            if titleTasks.wrappedValue == 0 { sweepStart.wrappedValue = nil }
+            if titleTasks.wrappedValue == 0 {
+                sweepStart.wrappedValue = nil
+                clock.refresh()
+                accounts.releaseResults()
+                gitHub.releaseResults()
+                notifications.releaseResults()
+                updates.releaseResults()
+            }
         }
         do { try await work() } catch {
             await SweepingText.finishSweep(since: start)
