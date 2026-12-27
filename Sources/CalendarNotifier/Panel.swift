@@ -514,7 +514,7 @@ struct Panel: View {
             }
             .overlay(alignment: .trailing) {
                 roundIcon(
-                    "exclamationmark", "Show Problem", color: .yellow,
+                    "exclamationmark", "Show Problem", isWarning: true,
                     isShown: hasWarning && !needsSignIn && !isManaging, action: showWarning)
             }
             .overlay(alignment: .leading) {
@@ -526,17 +526,18 @@ struct Panel: View {
     }
 
     private func roundIcon(
-        _ symbol: String, _ label: String, color: Color = .red, isShown: Bool, action: @escaping () -> Void
+        _ symbol: String, _ label: String, isWarning: Bool = false, isShown: Bool, action: @escaping () -> Void
     ) -> some View {
         Button(action: action) {
             Image(systemName: symbol)
                 .font(.system(size: 10, weight: .bold))
                 // The arrowhead sticks out at the top and pushes the ring below the middle.
                 .offset(y: symbol == "arrow.clockwise" ? -1 : 0)
-                .foregroundStyle(color.mix(with: .primary, by: 0.5))
+                .foregroundStyle(isWarning ? Color.black.opacity(0.8) : Color.mutedRed)
+                .frame(width: isWarning ? 16 : 20, height: isWarning ? 16 : 20)
+                // A tint of yellow looks beige in light mode and brown in dark mode. Solid, it is smaller to not stand out more.
+                .background(isWarning ? Color.yellow : Color.red.opacity(0.15), in: .circle)
                 .frame(width: 20, height: 20)
-                // Yellow is so light that it needs more.
-                .background(color.opacity(color == .yellow ? 0.3 : 0.15), in: .circle)
         }
         .buttonStyle(HoverButtonStyle(shape: AnyShape(.circle)))
         .help(label)
