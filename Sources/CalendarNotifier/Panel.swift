@@ -102,12 +102,19 @@ struct Panel: View {
     private func updateButton(_ status: Updates.InstallStatus?) -> some View {
         Button(action: installUpdate) {
             HStack(spacing: 5) {
-                Image(nsImage: Self.updateIcon)
-                    .overlay(alignment: .bottomTrailing) {
-                        // The same dot as on the menu bar icon, to show that the update is the reason for it.
-                        if updates.isUnseen { Circle().fill(.red).frame(width: 5, height: 5) }
+                ZStack {
+                    if status == nil {
+                        Image(nsImage: Self.updateIcon)
+                            .overlay(alignment: .bottomTrailing) {
+                                // The same dot as on the menu bar icon, to show that the update is the reason for it.
+                                if updates.isUnseen { Circle().fill(.red).frame(width: 5, height: 5) }
+                            }
+                    } else {
+                        ProgressView().controlSize(.small)
                     }
-                    .accessibilityHidden(true)
+                }
+                .frame(width: 14, height: 14)
+                .accessibilityHidden(true)
                 Text(status?.rawValue ?? "Update").font(.subheadline.weight(.medium)).contentTransition(.opacity)
             }
             .padding(.leading, 8)
