@@ -227,10 +227,12 @@ start_runner() {
   local config i
   mkdir "$dir/runner"
   tar -xzf "$archive" -C "$dir/runner"
-  # Runs before the job's first step, and a failure stops the job.
+  # Runs before the job's first step. The label is public once it is used, so another workflow could ask for it too.
+  # A failure here would still run steps marked "always()", so a wrong job is stopped by killing the runner.
   cat >"$dir/check-job.sh" <<EOF
 if [[ "\$GITHUB_REPOSITORY" != "$repo" || "\$GITHUB_EVENT_NAME" != "$expected_event" || "\$GITHUB_REF" != "$expected_ref" ]]; then
-  echo "This is not the job that run-on-my-mac asked for."
+  touch "$dir/refused"
+  kill -KILL -- "-\$(ps -o pgid= -p \$\$ | tr -d ' ')"
   exit 1
 fi
 touch "$dir/started"
@@ -282,6 +284,7 @@ follow_job() {
     [[ -n "$started" || "$i" -lt 60 ]] || fail "GitHub did not send the job to this Mac."
     sleep 5
   done
+  [[ ! -f "$dir/refused" ]] || fail "Another job asked for this Mac, so it was stopped before it could run anything."
   if [[ -z "$run_id" ]] || ! wait_until_completed "$run_id"; then
     fail "The job did not finish."
   fi

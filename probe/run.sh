@@ -14,6 +14,6 @@ while ! python3 -c "import json,os;s=json.load(open(os.environ['S']+'/state.json
 [[ "$MODE" != nopick ]] || while :; do sleep 1; done
 upd in_progress ""
 export GITHUB_REPOSITORY=SebastienStDenis/calendar-notifier GITHUB_EVENT_NAME=$EV GITHUB_REF=$REF
-if ! bash "$ACTIONS_RUNNER_HOOK_JOB_STARTED"; then upd completed failure; exit; fi
+if ! bash "$ACTIONS_RUNNER_HOOK_JOB_STARTED"; then echo STEP-RAN >>$S/calls; upd completed failure; exit; fi
 for i in $(seq ${LEN:-3}); do sleep 1; done
 upd completed ${RES:-success}
