@@ -994,10 +994,10 @@ private struct SweepingText: View {
     let start: Date?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private static let duration = 1.1
-    /// Widths are parts of the width of the text. A narrow band would look like a spot that passes over it.
-    private static let bandWidth = 1.6
-    private static let edgeWidth = 0.5
+    private static let duration = 0.85
+    /// Widths are parts of the width of the text. A much narrower band would look like a spot that passes over it.
+    private static let bandWidth = 1.0
+    private static let edgeWidth = 0.35
     /// Even in the middle, with soft edges.
     private static let band = Gradient(stops: stride(from: 0, through: 1, by: 0.0625).map { position in
         let depth = min(1, min(position, 1 - position) * bandWidth / edgeWidth)
