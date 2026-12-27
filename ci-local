@@ -568,7 +568,7 @@ draw_list() { # whether the list has been loaded
     if ((count > 0)); then
       shown+="$(pull_request_rows "$first" "$last" "$chosen" | sed $'s/$/\033[K/')"$'\n'
       shown+="$end  $dim$(fit "${note:-https://github.com/$repo/pull/$chosen_number}" $((columns - 3)))$plain$end"
-      shown+="  $dim$(fit "$arrows choose, Enter run, Esc leave" $((columns - 3)))$plain$end"
+      shown+="  $dim$(fit "$arrows to choose, Enter to run, Esc to leave" $((columns - 3)))$plain$end"
     fi
   fi
   if [[ -f "$dir/offline" ]]; then
@@ -576,7 +576,7 @@ draw_list() { # whether the list has been loaded
   elif [[ -z "$1" ]]; then
     status="Looking for pull requests"
   elif ((count == 0)); then
-    status="Waiting for pull requests, Esc leave"
+    status="Waiting for pull requests. Esc to leave"
   else
     status="Updates by itself"
   fi
