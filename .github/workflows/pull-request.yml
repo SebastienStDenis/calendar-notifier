@@ -13,8 +13,9 @@ concurrency:
 
 jobs:
   test:
-    # run-on-my-mac adds a one-time label to the pull request. Only the Mac it runs on has a runner with that label.
-    runs-on: ${{ github.event.action == 'labeled' && startsWith(github.event.label.name, 'my-mac-') && github.event.label.name || 'xcode-27' }}
+    # ci-local adds a one-time label to the pull request. Only the Mac it runs on has a runner with that label.
+    # Copies from before it was renamed use "my-mac-".
+    runs-on: ${{ github.event.action == 'labeled' && (startsWith(github.event.label.name, 'ci-local-') || startsWith(github.event.label.name, 'my-mac-')) && github.event.label.name || 'xcode-27' }}
     steps:
       - uses: actions/checkout@v7
         with:
