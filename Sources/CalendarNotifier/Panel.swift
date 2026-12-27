@@ -130,7 +130,7 @@ struct Panel: View {
                         Image(nsImage: Self.updateIcon)
                             .overlay(alignment: .bottomTrailing) {
                                 // The same dot as on the menu bar icon, to show that the update is the reason for it.
-                                if updates.isUnseen { Circle().fill(.red).frame(width: 5, height: 5) }
+                                if updates.isUnseen { Image(nsImage: Self.updateDot) }
                             }
                     } else {
                         ProgressView().controlSize(.small)
@@ -375,6 +375,13 @@ struct Panel: View {
     private static let gitHubIcon = icon("github", size: 16)
     private static let googleIcon = icon("google", size: 16, isTemplate: false)
     private static let updateIcon = icon("update", size: 14)
+
+    /// An image, because the glass behind the pill blends a shape's color with what is under it.
+    private static let updateDot = NSImage(size: NSSize(width: 5, height: 5), flipped: false) { rect in
+        NSColor.systemRed.setFill()
+        NSBezierPath(ovalIn: rect).fill()
+        return true
+    }
 
     private static func icon(_ name: String, size: CGFloat, isTemplate: Bool = true) -> NSImage {
         let icon = Bundle.main.image(forResource: name) ?? NSImage()
