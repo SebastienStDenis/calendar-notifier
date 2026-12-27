@@ -70,12 +70,8 @@ public struct CalendarStatusSync: Codable, Equatable, Sendable {
 
     /// You are out of office, but turned busy or the sync off.
     public func needsYouToSetBusy(_ events: [OutOfOffice], now: Date) -> Bool {
-        Self.busyEnd(events, now: now) != nil && !wantsBusy(events, now: now)
-    }
-
-    /// Doesn't need the status, for when it can't be read.
-    public func wantsBusy(_ events: [OutOfOffice], now: Date) -> Bool {
-        isOn && Self.busyEnd(events, now: now, turnedOffAt: turnedOffAt) != nil
+        Self.busyEnd(events, now: now) != nil
+            && (!isOn || Self.busyEnd(events, now: now, turnedOffAt: turnedOffAt) == nil)
     }
 
     private func isOurs(_ status: GitHubStatus) -> Bool {

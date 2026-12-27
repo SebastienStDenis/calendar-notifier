@@ -216,18 +216,6 @@ func turningOffBusySetElsewhereSkipsTheCurrentEvent(status: GitHubStatus?) {
     #expect(!gitHub.sync.needsYouToSetBusy(gitHub.events, now: hours(1)))
 }
 
-@Test func wantsBusyOnlyDuringAnEventYouDidNotSkip() {
-    var gitHub = Simulation(events: [event(1, 2), event(5, 6)])
-    #expect(!gitHub.sync.wantsBusy(gitHub.events, now: now))
-    #expect(gitHub.sync.wantsBusy(gitHub.events, now: hours(1)))
-    gitHub.check(at: 1)
-    gitHub.turnOff(at: 1)
-    #expect(!gitHub.sync.wantsBusy(gitHub.events, now: hours(1.5)))
-    #expect(gitHub.sync.wantsBusy(gitHub.events, now: hours(5)))
-    gitHub.sync.isOn = false
-    #expect(!gitHub.sync.wantsBusy(gitHub.events, now: hours(5)))
-}
-
 @Test func canTurnBackOnDuringTheEvent() {
     var gitHub = Simulation(events: [event(-1, 2)])
     gitHub.check()

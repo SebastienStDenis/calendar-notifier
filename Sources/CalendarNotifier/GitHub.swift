@@ -25,9 +25,9 @@ final class GitHub {
     }
     private var needsYouToSetBusy = false
     private var isTokenRejected = false
-    /// The app could not set or clear busy by itself.
-    private var isChangeBlocked = false
-    private var isBlockUnseen = false
+    /// Stays set until a check works.
+    private var isStatusRestricted = false
+    private var isRestrictionUnseen = false
     private let accounts: Accounts
     private var client: GitHubClient?
     private var lastWork: Task<Void, Error>?
@@ -47,9 +47,9 @@ final class GitHub {
     var needsSignIn: Bool { hasAccount && isTokenRejected }
 
     /// Until you open the menu, which shows the problem.
-    var hasUnseenBlock: Bool { hasAccount && isBlockUnseen }
+    var hasUnseenRestriction: Bool { hasAccount && isRestrictionUnseen }
 
-    func markBlockSeen() { isBlockUnseen = false }
+    func markRestrictionSeen() { isRestrictionUnseen = false }
 
     var isRequestingCode: Bool { signInTask != nil && signInCode == nil }
 
@@ -94,8 +94,8 @@ final class GitHub {
             if !hasAccount { calendarSync.isOn = true }
             client = GitHubClient(token: token, transport: Accounts.transport)
             isTokenRejected = false
-            isChangeBlocked = false
-            isBlockUnseen = false
+            isStatusRestricted = false
+            isRestrictionUnseen = false
             status = nil
             needsYouToSetBusy = false
             problem = nil
@@ -106,7 +106,7 @@ final class GitHub {
         await loadAccountName()
         await accounts.checkAll()
         do { try await followCalendar() } catch GitHubError.statusRestricted {
-            markBlockSeen()
+            markRestrictionSeen()
             showAccessProblem()
         } catch {}
     }
@@ -145,23 +145,17 @@ final class GitHub {
 
     /// Ends with the event you are in. Outside of one, it has no end.
     func setBusy() async throws {
-        do {
-            try await run { [self] client in
-                guard try await readStatus(client)?.isBusy != true else { return }
-                // Without the account the events are gone too, and busy would have no end.
-                guard hasAccount else { return }
-                calendarSync.willTurnBackOn()
-                guard let end = CalendarStatusSync.busyEnd(accounts.allOutOfOffice, now: .now) else {
-                    try await client.setBusy(until: nil)
-                    status = .busy(until: nil)
-                    return
-                }
-                try await setBusy(until: end, client)
+        try await run { [self] client in
+            guard try await readStatus(client)?.isBusy != true else { return }
+            // Without the account the events are gone too, and busy would have no end.
+            guard hasAccount else { return }
+            calendarSync.willTurnBackOn()
+            guard let end = CalendarStatusSync.busyEnd(accounts.allOutOfOffice, now: .now) else {
+                try await client.setBusy(until: nil)
+                status = .busy(until: nil)
+                return
             }
-        } catch GitHubError.statusRestricted {
-            // The popup for your click has told you.
-            isChangeBlocked = true
-            throw GitHubError.statusRestricted
+            try await setBusy(until: end, client)
         }
     }
 
@@ -169,27 +163,16 @@ final class GitHub {
 
     private func followCalendar() async throws {
         if let end = status?.end, end <= .now { status = nil }
-        try await run { [self] client in
-            var isClearing = false
-            do {
-                let current = try await readStatus(client)
-                let step = calendarSync.nextStep(
-                    status: current, events: accounts.allOutOfOffice, isComplete: accounts.haveOutOfOffice, now: .now)
-                switch step {
-                case .setBusy(let end):
-                    try await setBusy(until: end, client)
-                case .clear:
-                    isClearing = true
-                    try await clear(client)
-                case nil: break
-                }
-            } catch GitHubError.statusRestricted {
-                // Even reading the status is refused, which only matters when there is something to change.
-                let needsChange = isClearing || calendarSync.wantsBusy(accounts.allOutOfOffice, now: .now)
-                // It is tried again every minute, so only the first time counts as unseen.
-                isBlockUnseen = needsChange && (isBlockUnseen || !isChangeBlocked)
-                isChangeBlocked = needsChange
-                throw GitHubError.statusRestricted
+        try await run(isAutomatic: true) { [self] client in
+            let current = try await readStatus(client)
+            let step = calendarSync.nextStep(
+                status: current, events: accounts.allOutOfOffice, isComplete: accounts.haveOutOfOffice, now: .now)
+            switch step {
+            case .setBusy(let end):
+                try await setBusy(until: end, client)
+            case .clear:
+                try await clear(client)
+            case nil: break
             }
         }
     }
@@ -219,7 +202,9 @@ final class GitHub {
     private func updateLookups() { accounts.readsOutOfOffice = hasAccount }
 
     /// One at a time, so that a check never undoes what you just clicked.
-    private func run(_ work: @escaping @MainActor (GitHubClient) async throws -> Void) async throws {
+    private func run(
+        isAutomatic: Bool = false, _ work: @escaping @MainActor (GitHubClient) async throws -> Void
+    ) async throws {
         let previous = lastWork
         let task = Task {
             _ = await previous?.result
@@ -228,13 +213,16 @@ final class GitHub {
             do {
                 try await work(client)
                 isTokenRejected = false
-                isChangeBlocked = false
-                isBlockUnseen = false
+                isStatusRestricted = false
+                isRestrictionUnseen = false
                 problem = nil
                 accessProblem = nil
                 lastChecked = .now
             } catch GitHubError.statusRestricted {
                 isTokenRejected = false
+                // A click shows a popup. The app tries every minute, so only its first time counts as unseen.
+                isRestrictionUnseen = isAutomatic && (isRestrictionUnseen || !isStatusRestricted)
+                isStatusRestricted = true
                 // Only popups explain this one.
                 problem = nil
                 accessProblem = GitHubError.statusRestricted.localizedDescription

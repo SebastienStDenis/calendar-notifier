@@ -35,7 +35,7 @@ struct Panel: View {
         }
         .onAppear {
             clock.refresh()
-            gitHub.markBlockSeen()
+            gitHub.markRestrictionSeen()
             shownRows.wrappedValue = optionalRows
         }
         .onChange(of: optionalRows) {
@@ -44,7 +44,7 @@ struct Panel: View {
         }
         .onDisappear {
             // It may have happened while the menu was open.
-            gitHub.markBlockSeen()
+            gitHub.markRestrictionSeen()
             isManagingAccounts.wrappedValue = false
             showsMoreEvents.wrappedValue = false
         }
