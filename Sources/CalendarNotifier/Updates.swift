@@ -16,7 +16,7 @@ final class Updates {
 
     enum InstallStatus: String {
         case updating = "Updating…"
-        case restarting = "Restarting…"
+        case restarting = "Restarting"
     }
 
     private static let repository = "SebastienStDenis/calendar-notifier"
