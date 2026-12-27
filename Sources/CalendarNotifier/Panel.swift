@@ -144,13 +144,15 @@ struct Panel: View {
             if icons.hasNotificationsOff {
                 roundIcon("Notifications Are Off", action: notifications.explainOff) { Image(systemName: "bell.slash.fill") }
             }
-            // On top of each other, so that one fades into the other in place.
-            ZStack {
-                if let status = icons.recheckStatus {
-                    recheckProgress(status)
-                } else if icons.hasRestriction {
-                    roundIcon("Check GitHub Status Again", isWarning: true, action: recheckGitHub) {
-                        Image(nsImage: Self.gitHubIcon).resizable().frame(width: 12, height: 12)
+            if icons.hasRestriction || icons.recheckStatus != nil {
+                // On top of each other, so that one fades into the other in place.
+                ZStack {
+                    if let status = icons.recheckStatus {
+                        recheckProgress(status)
+                    } else {
+                        roundIcon("Check GitHub Status Again", isWarning: true, action: recheckGitHub) {
+                            Image(nsImage: Self.gitHubIcon).resizable().frame(width: 12, height: 12)
+                        }
                     }
                 }
             }
