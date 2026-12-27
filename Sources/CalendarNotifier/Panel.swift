@@ -91,11 +91,17 @@ struct Panel: View {
     }
 
     private func checkProgress(_ status: Updates.CheckStatus) -> some View {
-        let isDone = status == .upToDate
-        return spinnerOrCheckmark(isDone: isDone)
-            .frame(width: 28, height: 28)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(isDone ? "Up to Date" : "Checking for Update")
+        let isDone = status != .checking
+        return HStack(spacing: 5) {
+            spinnerOrCheckmark(isDone: isDone)
+                .frame(width: isDone ? 12 : 28)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("Checking for Update")
+                .accessibilityHidden(isDone)
+            if case .upToDate(let version) = status { pillText("Up to date (\(version))") }
+        }
+        .padding(.horizontal, isDone ? 10 : 0)
+        .frame(height: 28)
     }
 
     private func spinnerOrCheckmark(isDone: Bool) -> some View {
@@ -110,10 +116,14 @@ struct Panel: View {
     private func updatedLabel(_ version: String) -> some View {
         HStack(spacing: 5) {
             pillCheckmark.accessibilityHidden(true)
-            Text("Updated to \(version)").font(.subheadline.weight(.medium)).fixedSize()
+            pillText("Updated to \(version)")
         }
         .padding(.horizontal, 10)
         .frame(height: 28)
+    }
+
+    private func pillText(_ text: String) -> some View {
+        Text(text).font(.subheadline.weight(.medium)).fixedSize()
     }
 
     private var pillCheckmark: some View {
