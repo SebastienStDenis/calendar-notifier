@@ -673,7 +673,9 @@ struct Panel: View {
         dismiss()
         Task {
             if await !accounts.showTest() {
-                showAlert("No event to test with", "The test needs an upcoming event that has a set time and does not repeat.")
+                showAlert(
+                    "No event to test with",
+                    "Add an upcoming event that isn't all-day or repeating, then try again in a minute.")
             }
         }
     }
