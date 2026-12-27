@@ -36,6 +36,7 @@ struct Panel: View {
         .task { await updates.announceUpdate() }
         .onAppear {
             clock.refresh()
+            gitHub.markRestrictionSeen()
             shownRows.wrappedValue = optionalRows
         }
         .onChange(of: optionalRows) {
@@ -43,6 +44,8 @@ struct Panel: View {
             if !optionalRows.isRequestingCode { animate { shownRows.wrappedValue = optionalRows } }
         }
         .onDisappear {
+            // It may have happened while the menu was open.
+            gitHub.markRestrictionSeen()
             isManagingAccounts.wrappedValue = false
             showsMoreEvents.wrappedValue = false
         }
@@ -455,8 +458,8 @@ struct Panel: View {
     private var gitHubAccount: some View {
         accountEntry(
             Self.gitHubID, name: gitHub.accountName ?? "GitHub", icon: Self.gitHubIcon, iconLabel: "GitHub",
-            needsSignIn: gitHub.needsSignIn,
-            signIn: connectGitHub, remove: disconnectGitHub
+            needsSignIn: gitHub.needsSignIn, hasWarning: gitHub.isStatusRestricted,
+            signIn: connectGitHub, showWarning: showRestrictedStatus, remove: disconnectGitHub
         ) {
             CheckRow(name: "Sync Busy Status From Calendar OOO", isOn: gitHub.isSyncOn, toggle: toggleGitHubSync)
             statusLine(gitHub.problem ?? lastChecked(gitHub.lastChecked))
@@ -477,8 +480,9 @@ struct Panel: View {
     }
 
     private func accountEntry(
-        _ id: String, name: String, icon: NSImage, iconLabel: String, needsSignIn: Bool,
-        signIn: @escaping () -> Void, remove: @escaping () -> Void, @ViewBuilder content: () -> some View
+        _ id: String, name: String, icon: NSImage, iconLabel: String, needsSignIn: Bool, hasWarning: Bool = false,
+        signIn: @escaping () -> Void, showWarning: @escaping () -> Void = {}, remove: @escaping () -> Void,
+        @ViewBuilder content: () -> some View
     ) -> some View {
         let isManaging = isManagingAccounts.wrappedValue
         let isCollapsed = settings.collapsedAccounts.contains(id)
@@ -500,31 +504,39 @@ struct Panel: View {
                     Spacer(minLength: 0)
                 }
                 .padding(6)
-                .padding(.trailing, needsSignIn ? 26 : 0)
+                .padding(.trailing, needsSignIn || hasWarning ? 26 : 0)
             }
             .buttonStyle(HoverButtonStyle(highlight: .clear))
             .disabled(isManaging)
             .accessibilityValue(isCollapsed || isManaging ? "Collapsed" : "Expanded")
             .overlay(alignment: .trailing) {
-                redIcon("arrow.clockwise", "Sign In Again", isShown: needsSignIn && !isManaging, action: signIn)
+                roundIcon("arrow.clockwise", "Sign In Again", isShown: needsSignIn && !isManaging, action: signIn)
+            }
+            .overlay(alignment: .trailing) {
+                roundIcon(
+                    "exclamationmark", "Show Problem", color: .yellow,
+                    isShown: hasWarning && !needsSignIn && !isManaging, action: showWarning)
             }
             .overlay(alignment: .leading) {
-                redIcon("minus", "Remove \(name)", isShown: isManaging, action: remove)
+                roundIcon("minus", "Remove \(name)", isShown: isManaging, action: remove)
             }
             VStack(alignment: .leading, spacing: 0, content: content)
                 .unfolded(!isManaging && !isCollapsed)
         }
     }
 
-    private func redIcon(_ symbol: String, _ label: String, isShown: Bool, action: @escaping () -> Void) -> some View {
+    private func roundIcon(
+        _ symbol: String, _ label: String, color: Color = .red, isShown: Bool, action: @escaping () -> Void
+    ) -> some View {
         Button(action: action) {
             Image(systemName: symbol)
                 .font(.system(size: 10, weight: .bold))
                 // The arrowhead sticks out at the top and pushes the ring below the middle.
                 .offset(y: symbol == "arrow.clockwise" ? -1 : 0)
-                .foregroundStyle(Color.mutedRed)
+                .foregroundStyle(color.mix(with: .primary, by: 0.5))
                 .frame(width: 20, height: 20)
-                .background(.red.opacity(0.15), in: .circle)
+                // Yellow is so light that it needs more.
+                .background(color.opacity(color == .yellow ? 0.3 : 0.15), in: .circle)
         }
         .buttonStyle(HoverButtonStyle(shape: AnyShape(.circle)))
         .help(label)
@@ -612,7 +624,7 @@ struct Panel: View {
     }
 
     private func toggleGitHubSync() {
-        Task.immediate { await gitHub.toggleSync() }
+        attempt("Calendar Notifier could not sync your GitHub status") { try await gitHub.toggleSync() }
     }
 
     private func setBusy() {
@@ -627,6 +639,11 @@ struct Panel: View {
         attempt("Could not connect to GitHub") { try await gitHub.connect() }
     }
 
+    private func showRestrictedStatus() {
+        showAlert(
+            "Calendar Notifier could not access your GitHub status", GitHubError.statusRestricted.localizedDescription)
+    }
+
     private func openGitHub(copying code: String) {
         dismiss()
         NSPasteboard.general.clearContents()
@@ -636,7 +653,9 @@ struct Panel: View {
 
     private func attempt(_ failure: String, _ work: @escaping () async throws -> Void) {
         Task.immediate {
-            do { try await work() } catch { showAlert(failure, error.localizedDescription) }
+            do { try await work() } catch GitHubError.statusRestricted { showRestrictedStatus() } catch {
+                showAlert(failure, error.localizedDescription)
+            }
         }
     }
 

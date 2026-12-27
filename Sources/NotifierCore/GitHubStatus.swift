@@ -30,7 +30,7 @@ public enum GitHubError: Error, LocalizedError {
         case .tokenRejected: return "GitHub did not accept the sign-in. Sign in to GitHub again."
         case .statusRestricted:
             return "Your current GitHub status is scoped to an organization that the app can't access. "
-                + "Clear it on GitHub first so the app can update it."
+                + "Clear it on GitHub so the app can read and update it."
         case .failed(let reason): return "GitHub had a problem: \(reason)"
         }
     }
