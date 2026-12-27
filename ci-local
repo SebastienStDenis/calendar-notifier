@@ -238,7 +238,10 @@ confirm() { # question
   if [[ -n "$view_folder" ]]; then
     printf '%s\n' "$1" >"$view_folder/question.new"
     mv "$view_folder/question.new" "$view_folder/question"
-    while [[ ! -f "$view_folder/answer" ]]; do sleep 0.2; done
+    while [[ ! -f "$view_folder/answer" ]]; do
+      kill -0 "$PPID" 2>/dev/null || exit 1 # The list is gone.
+      sleep 0.2
+    done
     answer="$(<"$view_folder/answer")"
     rm -f "$view_folder/answer"
     echo "  $1 $answer"
