@@ -119,11 +119,7 @@ final class GitHub {
     func clear() async throws {
         try await run { [self] client in
             calendarSync.willTurnOff(accounts.allOutOfOffice, isComplete: accounts.haveOutOfOffice, now: .now)
-            let current = try await client.status(now: .now)
-            guard current?.isBusy == true else {
-                status = current
-                return
-            }
+            guard try await readStatus(client)?.isBusy == true else { return }
             try await clear(client)
         }
     }
@@ -132,11 +128,7 @@ final class GitHub {
     func setBusy() async throws {
         do {
             try await run { [self] client in
-                let current = try await client.status(now: .now)
-                guard current?.isBusy != true else {
-                    status = current
-                    return
-                }
+                guard try await readStatus(client)?.isBusy != true else { return }
                 // Without the account the events are gone too, and busy would have no end.
                 guard hasAccount else { return }
                 calendarSync.willTurnBackOn()
@@ -158,8 +150,7 @@ final class GitHub {
         try? await run { [self] client in
             var isClearing = false
             do {
-                let current = try await client.status(now: .now)
-                status = current
+                let current = try await readStatus(client)
                 let step = calendarSync.nextStep(
                     status: current, events: accounts.allOutOfOffice, isComplete: accounts.haveOutOfOffice, now: .now)
                 switch step {
@@ -188,6 +179,15 @@ final class GitHub {
     private func checkCalendarsAndSync() async {
         await accounts.checkAll()
         await sync()
+    }
+
+    /// Shows you as not busy when the status can't be read.
+    private func readStatus(_ client: GitHubClient) async throws -> GitHubStatus? {
+        do { status = try await client.status(now: .now) } catch {
+            status = nil
+            throw error
+        }
+        return status
     }
 
     private func setBusy(until end: Date, _ client: GitHubClient) async throws {
