@@ -40,7 +40,6 @@ struct Panel: View {
         .onAppear {
             clock.refresh()
             shownRows.wrappedValue = optionalRows
-            notifications.markOffSeen()
         }
         .onChange(of: optionalRows) {
             // The code takes a moment to arrive. Showing something in between would make the panel jump.
@@ -49,8 +48,6 @@ struct Panel: View {
         .onDisappear {
             isManagingAccounts.wrappedValue = false
             showsMoreEvents.wrappedValue = false
-            // They may have been turned off while the menu was open.
-            notifications.markOffSeen()
         }
     }
 
@@ -260,7 +257,6 @@ struct Panel: View {
     private var sections: some View {
         let rows = shownRows.wrappedValue ?? optionalRows
         return VStack(alignment: .leading, spacing: 14) {
-            if rows.needsPermission { redPill("Enable System Notifications", action: openNotificationSettings) }
             if rows.isBusy {
                 busyPill
             } else if rows.offersBusy {
@@ -268,9 +264,18 @@ struct Panel: View {
             }
             upcoming(rows.agenda)
             section("Notifications") {
+                if rows.explainsNotificationsOff { notificationsOffMessage }
                 types
                     .disabled(!notifications.isAllowed)
                     .allowsHitTesting(notifications.isAllowed)
+            }
+            .overlay(alignment: .topTrailing) {
+                roundIcon(
+                    "bell.slash.fill", "Notifications Are Off",
+                    isShown: rows.areNotificationsOff && !rows.explainsNotificationsOff, action: notifications.explainOff)
+                    // In line with the icons in the account cards, and centered on the title, which is less tall.
+                    .padding(.trailing, 6)
+                    .offset(y: -3)
             }
             section("Accounts") { accountCards(rows) }
         }
@@ -279,7 +284,8 @@ struct Panel: View {
     private var optionalRows: OptionalRows {
         OptionalRows(
             agenda: Agenda(accounts.upcomingEvents, now: clock.now),
-            needsPermission: !notifications.isAllowed, isRequestingCode: gitHub.isRequestingCode, signInCode: gitHub.signInCode,
+            areNotificationsOff: !notifications.isAllowed, explainsNotificationsOff: notifications.explainsOff,
+            isRequestingCode: gitHub.isRequestingCode, signInCode: gitHub.signInCode,
             hasGitHub: gitHub.hasAccount, isBusy: gitHub.isBusy, offersBusy: gitHub.offersBusy,
             explainsRestriction: gitHub.explainsRestriction)
     }
@@ -434,13 +440,25 @@ struct Panel: View {
         return icon
     }
 
-    private func redPill(_ title: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(title).fontWeight(.medium).frame(maxWidth: .infinity).padding(8)
-                .foregroundStyle(Color.mutedRed)
+    private var notificationsOffMessage: some View {
+        HStack(spacing: 4) {
+            Text("Notifications are off").fontWeight(.medium).foregroundStyle(Color.mutedRed)
+            Spacer(minLength: 0)
+            Button(action: openNotificationSettings) {
+                Text("Open Settings")
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(Color.mutedRed)
+                    .padding(.horizontal, 10)
+                    .frame(height: 24)
+                    .background(.red.opacity(0.15), in: .capsule)
+            }
+            .buttonStyle(HoverButtonStyle(shape: AnyShape(.capsule)))
+            closeButton("Dismiss", action: notifications.dismissOff)
         }
-        .buttonStyle(HoverButtonStyle(shape: AnyShape(.capsule)))
-        .glassEffect(.regular.tint(.red.opacity(0.15)).interactive(), in: .capsule)
+        .padding(.leading, 12)
+        .padding(.trailing, 4)
+        .frame(height: 32)
+        .glassEffect(.regular.tint(.red.opacity(0.15)), in: .capsule)
     }
 
     private func signInCard(_ code: String) -> some View {
@@ -838,7 +856,8 @@ private enum HeaderPillContent: Equatable {
 
 private struct OptionalRows: Equatable {
     let agenda: Agenda
-    let needsPermission: Bool
+    let areNotificationsOff: Bool
+    let explainsNotificationsOff: Bool
     let isRequestingCode: Bool
     let signInCode: String?
     let hasGitHub: Bool

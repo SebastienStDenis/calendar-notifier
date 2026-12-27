@@ -6,18 +6,25 @@ import UserNotifications
 @Observable
 final class Notifications: NSObject, UNUserNotificationCenterDelegate {
     private(set) var isAllowed = true
-    /// Saved, so that restarting the app does not bring the dot back.
-    private var isOffSeen = UserDefaults.standard.bool(forKey: "notificationsOffSeen") {
-        didSet { UserDefaults.standard.set(isOffSeen, forKey: "notificationsOffSeen") }
+    /// Saved, so that restarting the app does not bring the message and the dot back.
+    private var isOffDismissed = UserDefaults.standard.bool(forKey: "notificationsOffDismissed") {
+        didSet { UserDefaults.standard.set(isOffDismissed, forKey: "notificationsOffDismissed") }
     }
+    private var isOffReopened = false
     private let center = UNUserNotificationCenter.current()
 
-    /// Until you open the menu, which shows how to turn them on.
-    var isOffUnseen: Bool { !isAllowed && !isOffSeen }
+    /// From when they are turned off until you dismiss the message about it.
+    var isOffUndismissed: Bool { !isAllowed && !isOffDismissed }
 
-    func markOffSeen() {
-        if isOffUnseen { isOffSeen = true }
+    /// The message in the menu. Bringing it back does not bring back the dot.
+    var explainsOff: Bool { !isAllowed && (!isOffDismissed || isOffReopened) }
+
+    func dismissOff() {
+        isOffDismissed = true
+        isOffReopened = false
     }
+
+    func explainOff() { isOffReopened = true }
 
     func start() {
         center.delegate = self
@@ -30,7 +37,10 @@ final class Notifications: NSObject, UNUserNotificationCenterDelegate {
     func refreshPermission() async {
         isAllowed = await center.notificationSettings().authorizationStatus == .authorized
         // Turning them off again is news.
-        if isAllowed, isOffSeen { isOffSeen = false }
+        if isAllowed, isOffDismissed {
+            isOffDismissed = false
+            isOffReopened = false
+        }
     }
 
     func show(
