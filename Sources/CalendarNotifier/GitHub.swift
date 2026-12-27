@@ -224,7 +224,7 @@ final class GitHub {
                 // A click shows a popup. The app tries every minute, so only its first time counts as unseen.
                 isRestrictionUnseen = isAutomatic && (isRestrictionUnseen || !isStatusRestricted)
                 isStatusRestricted = true
-                problem = nil
+                problem = .failed
                 throw GitHubError.statusRestricted
             } catch {
                 if case GitHubError.tokenRejected = error {
