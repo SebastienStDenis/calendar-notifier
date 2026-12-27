@@ -80,15 +80,7 @@ struct Panel: View {
     }
 
     private func title(_ announcement: Updates.Announcement?) -> some View {
-        // One text is nearly gone before the other one shows, because two texts on top of each other look like a jump.
-        let leave = Animation.easeInOut(duration: 0.18)
-        let arrive = Animation.easeInOut(duration: 0.28).delay(0.14)
-        return ZStack(alignment: .leading) {
-            titleButton
-                .opacity(announcement == nil ? 1 : 0)
-                .animation(announcement == nil ? arrive : leave, value: announcement)
-                .allowsHitTesting(announcement == nil)
-                .accessibilityHidden(announcement != nil)
+        ZStack(alignment: .leading) {
             if let announcement {
                 // The check mark comes last, so that the text starts where the title does.
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -98,10 +90,12 @@ struct Panel: View {
                         .alignmentGuide(.firstTextBaseline) { $0[.bottom] + 1 }
                         .accessibilityHidden(true)
                 }
-                .transition(.opacity)
+                .transition(BlurFade())
+            } else {
+                titleButton.transition(BlurFade())
             }
         }
-        .animation(announcement == nil ? leave : arrive, value: announcement)
+        .animation(.easeInOut(duration: 0.4), value: announcement)
     }
 
     private var titleButton: some View {
@@ -988,6 +982,15 @@ private struct Checkmark: Shape {
             path.addLine(to: CGPoint(x: rect.minX + rect.width * 5 / 16, y: rect.maxY))
             path.addLine(to: CGPoint(x: rect.maxX, y: rect.minY))
         }
+    }
+}
+
+/// Makes one text melt into another in the same place. With a plain fade, you would see both at once or a gap between them.
+private struct BlurFade: Transition {
+    func body(content: Content, phase: TransitionPhase) -> some View {
+        content
+            .blur(radius: phase.isIdentity ? 0 : 5)
+            .opacity(phase.isIdentity ? 1 : 0)
     }
 }
 
