@@ -30,6 +30,7 @@ final class GitHub {
     private var needsYouToSetBusy = false
     private var isTokenRejected = false
     private var isRestrictionUnseen = false
+    private var isRestrictionExplained = false
     private let accounts: Accounts
     private var client: GitHubClient?
     private var lastWork: Task<Void, Error>?
@@ -48,10 +49,16 @@ final class GitHub {
 
     var needsSignIn: Bool { hasAccount && isTokenRejected }
 
-    /// Until you open the menu, which shows the problem.
+    /// From when the restriction starts until you dismiss its message.
     var hasUnseenRestriction: Bool { hasAccount && isRestrictionUnseen }
 
-    func markRestrictionSeen() { isRestrictionUnseen = false }
+    /// The message in the menu. A click that runs into the restriction again brings it back, but not the dot.
+    var explainsRestriction: Bool { hasAccount && !isTokenRejected && isRestrictionExplained }
+
+    func dismissRestriction() {
+        isRestrictionUnseen = false
+        isRestrictionExplained = false
+    }
 
     /// Where you can clear the status. Without the name, the home page has a menu for it.
     var profileURL: URL {
@@ -73,9 +80,9 @@ final class GitHub {
     /// Waits for the calendars, which tell when it should end.
     var canSetBusy: Bool { accounts.haveOutOfOffice }
 
-    func toggleSync() async throws {
+    func toggleSync() async {
         calendarSync.isOn.toggle()
-        try await syncAfterClick()
+        try? await followCalendar(isAutomatic: false)
     }
 
     func connect() async throws {
@@ -103,7 +110,7 @@ final class GitHub {
             client = GitHubClient(token: token, transport: Accounts.transport)
             isTokenRejected = false
             isStatusRestricted = false
-            isRestrictionUnseen = false
+            dismissRestriction()
             status = nil
             needsYouToSetBusy = false
             problem = nil
@@ -112,7 +119,7 @@ final class GitHub {
         updateLookups()
         await loadAccountName()
         await accounts.checkAll()
-        try await syncAfterClick()
+        try? await followCalendar(isAutomatic: false)
     }
 
     func loadAccountName() async {
@@ -167,20 +174,15 @@ final class GitHub {
         defer { recheckStatus = nil }
         // Most checks are so quick that the spinner would only flash.
         async let minimumTime: Void = Task.sleep(for: .seconds(0.8))
-        do { try await followCalendar(isAutomatic: false) } catch {
+        // Counts as automatic, so that the message waits for the spinner.
+        do { try await followCalendar(isAutomatic: true) } catch {
             try? await minimumTime
+            if case GitHubError.statusRestricted = error { isRestrictionExplained = true }
             throw error
         }
         try await minimumTime
         recheckStatus = .worked
         try await Task.sleep(for: .seconds(1.5))
-    }
-
-    /// Only a restricted status needs a popup. The account shows other problems.
-    private func syncAfterClick() async throws {
-        do { try await followCalendar(isAutomatic: false) } catch GitHubError.statusRestricted {
-            throw GitHubError.statusRestricted
-        } catch {}
     }
 
     private func followCalendar(isAutomatic: Bool) async throws {
@@ -236,13 +238,14 @@ final class GitHub {
                 try await work(client)
                 isTokenRejected = false
                 isStatusRestricted = false
-                isRestrictionUnseen = false
+                dismissRestriction()
                 problem = nil
                 lastChecked = .now
             } catch GitHubError.statusRestricted {
                 isTokenRejected = false
-                // A click shows a popup. The app tries every minute, so only its first time counts as unseen.
-                isRestrictionUnseen = isAutomatic && (isRestrictionUnseen || !isStatusRestricted)
+                // The app tries every minute, so later times only matter after a click.
+                if !isStatusRestricted { isRestrictionUnseen = true }
+                if !isStatusRestricted || !isAutomatic { isRestrictionExplained = true }
                 isStatusRestricted = true
                 problem = .failed
                 throw GitHubError.statusRestricted
