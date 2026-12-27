@@ -440,8 +440,8 @@ struct Panel: View {
     private var gitHubAccount: some View {
         accountEntry(
             Self.gitHubID, name: gitHub.accountName ?? "GitHub", icon: Self.gitHubIcon, iconLabel: "GitHub",
-            needsSignIn: gitHub.needsSignIn,
-            signIn: connectGitHub, remove: disconnectGitHub
+            needsSignIn: gitHub.needsSignIn, hasProblem: gitHub.accessProblem != nil,
+            signIn: connectGitHub, showProblem: showGitHubProblem, remove: disconnectGitHub
         ) {
             CheckRow(name: "Sync Busy Status From Calendar OOO", isOn: gitHub.isSyncOn, toggle: toggleGitHubSync)
             statusLine(gitHub.problem ?? lastChecked(gitHub.lastChecked))
@@ -462,8 +462,9 @@ struct Panel: View {
     }
 
     private func accountEntry(
-        _ id: String, name: String, icon: NSImage, iconLabel: String, needsSignIn: Bool,
-        signIn: @escaping () -> Void, remove: @escaping () -> Void, @ViewBuilder content: () -> some View
+        _ id: String, name: String, icon: NSImage, iconLabel: String, needsSignIn: Bool, hasProblem: Bool = false,
+        signIn: @escaping () -> Void, showProblem: @escaping () -> Void = {}, remove: @escaping () -> Void,
+        @ViewBuilder content: () -> some View
     ) -> some View {
         let isManaging = isManagingAccounts.wrappedValue
         let isCollapsed = settings.collapsedAccounts.contains(id)
@@ -485,13 +486,18 @@ struct Panel: View {
                     Spacer(minLength: 0)
                 }
                 .padding(6)
-                .padding(.trailing, needsSignIn ? 26 : 0)
+                .padding(.trailing, needsSignIn || hasProblem ? 26 : 0)
             }
             .buttonStyle(HoverButtonStyle(highlight: .clear))
             .disabled(isManaging)
             .accessibilityValue(isCollapsed || isManaging ? "Collapsed" : "Expanded")
             .overlay(alignment: .trailing) {
                 redIcon("arrow.clockwise", "Sign In Again", isShown: needsSignIn && !isManaging, action: signIn)
+            }
+            .overlay(alignment: .trailing) {
+                redIcon(
+                    "exclamationmark", "Show Problem", isShown: hasProblem && !needsSignIn && !isManaging,
+                    action: showProblem)
             }
             .overlay(alignment: .leading) {
                 redIcon("minus", "Remove \(name)", isShown: isManaging, action: remove)
@@ -610,6 +616,11 @@ struct Panel: View {
 
     private func connectGitHub() {
         attempt("Could not connect to GitHub") { try await gitHub.connect() }
+    }
+
+    private func showGitHubProblem() {
+        guard let problem = gitHub.accessProblem else { return }
+        showAlert("Calendar Notifier could not access your GitHub status", problem)
     }
 
     private func openGitHub(copying code: String) {

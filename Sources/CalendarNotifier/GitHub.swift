@@ -8,6 +8,8 @@ final class GitHub {
     /// The code to enter on GitHub while connecting.
     private(set) var signInCode: String?
     private(set) var problem: String?
+    /// Why the last check or change failed, unless you need to sign in again. The status may be out of date.
+    private(set) var accessProblem: String?
     private(set) var lastChecked: Date?
 
     private(set) var accountName = UserDefaults.standard.string(forKey: "gitHubAccountName") {
@@ -90,6 +92,7 @@ final class GitHub {
             status = nil
             needsYouToSetBusy = false
             problem = nil
+            accessProblem = nil
             lastChecked = nil
         } catch where task.isCancelled { return }
         updateLookups()
@@ -217,19 +220,23 @@ final class GitHub {
                 isTokenRejected = false
                 hasShownRestriction = false
                 problem = nil
+                accessProblem = nil
                 lastChecked = .now
             } catch GitHubError.statusRestricted {
                 isTokenRejected = false
+                // Only popups explain this one.
                 problem = nil
-                lastChecked = .now
+                accessProblem = GitHubError.statusRestricted.localizedDescription
                 throw GitHubError.statusRestricted
             } catch {
                 if case GitHubError.tokenRejected = error {
                     isTokenRejected = true
                     problem = nil
+                    accessProblem = nil
                     status = nil
                 } else {
                     problem = error.localizedDescription
+                    accessProblem = problem
                 }
                 throw error
             }
