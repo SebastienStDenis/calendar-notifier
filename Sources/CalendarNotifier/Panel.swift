@@ -83,12 +83,21 @@ struct Panel: View {
         ZStack(alignment: .leading) {
             titleButton
                 .opacity(announcement == nil ? 1 : 0)
+                .animation(reduceMotion ? nil : announcement == nil ? Self.titleFadeIn : Self.titleFadeOut, value: announcement)
                 .allowsHitTesting(announcement == nil)
                 .accessibilityHidden(announcement != nil)
-            if let announcement { announcementLabel(announcement) }
+            if let announcement {
+                announcementLabel(announcement).transition(reduceMotion ? .identity : Self.announcementFade)
+            }
         }
-        .animation(reduceMotion ? nil : .easeInOut(duration: 0.35), value: announcement)
+        .animation(reduceMotion ? nil : Self.titleFadeOut, value: announcement)
     }
+
+    /// One text is almost gone before the other one shows. Two texts on top of each other would look like a jump.
+    private static let titleFadeOut = Animation.easeInOut(duration: 0.25)
+    private static let titleFadeIn = Animation.easeInOut(duration: 0.4).delay(0.2)
+    private static let announcementFade = AnyTransition.asymmetric(
+        insertion: .opacity.animation(titleFadeIn), removal: .opacity.animation(titleFadeOut))
 
     private var titleButton: some View {
         Button(action: refresh) {
@@ -108,9 +117,9 @@ struct Panel: View {
 
     /// Takes the place of the title for a few seconds.
     private func announcementLabel(_ announcement: Updates.Announcement) -> some View {
-        HStack(spacing: 5) {
-            pillCheckmark.accessibilityHidden(true)
-            Text(announcement.text).font(.headline).fixedSize()
+        HStack(spacing: 8) {
+            checkmark(lineWidth: 1.4).accessibilityHidden(true)
+            Text(announcement.text).font(.headline.weight(.regular)).fixedSize()
         }
         .frame(height: 28)
         .padding(.vertical, -6)
@@ -184,13 +193,13 @@ struct Panel: View {
             ProgressView()
                 .controlSize(.small)
                 .opacity(isDone ? 0 : 1)
-            pillCheckmark.opacity(isDone ? 1 : 0)
+            checkmark(lineWidth: 1.75).opacity(isDone ? 1 : 0)
         }
     }
 
-    private var pillCheckmark: some View {
+    private func checkmark(lineWidth: CGFloat) -> some View {
         Checkmark()
-            .stroke(.secondary, style: StrokeStyle(lineWidth: 1.75, lineCap: .round, lineJoin: .round))
+            .stroke(.secondary, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round, lineJoin: .round))
             .frame(width: 12, height: 8.25)
     }
 
