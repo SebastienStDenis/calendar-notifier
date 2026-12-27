@@ -38,6 +38,7 @@ struct Panel: View {
         .onAppear {
             clock.refresh()
             shownRows.wrappedValue = optionalRows
+            notifications.markOffSeen()
         }
         .onChange(of: optionalRows) {
             // The code takes a moment to arrive. Showing something in between would make the panel jump.
@@ -46,6 +47,8 @@ struct Panel: View {
         .onDisappear {
             isManagingAccounts.wrappedValue = false
             showsMoreEvents.wrappedValue = false
+            // They may have been turned off while the menu was open.
+            notifications.markOffSeen()
         }
     }
 
