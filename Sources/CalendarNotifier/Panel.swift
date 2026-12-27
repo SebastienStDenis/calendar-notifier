@@ -563,7 +563,7 @@ struct Panel: View {
 
     private func statusText(_ problem: CheckProblem?, lastChecked: Date?) -> String {
         if case .explained(let text) = problem { return text }
-        guard let lastChecked else { return problem == nil ? "Not checked yet" : "Could not check yet" }
+        guard let lastChecked else { return problem == nil ? "Not checked yet" : "Could not check" }
         let isToday = Calendar.current.isDateInToday(lastChecked)
         let time = lastChecked.formatted(date: isToday ? .omitted : .abbreviated, time: .shortened)
         return problem == nil ? "Last checked \(time)" : "Could not check since \(time)"
