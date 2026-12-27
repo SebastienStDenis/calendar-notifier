@@ -14,8 +14,7 @@ struct Panel: View {
     private let isManagingAccounts = State(initialValue: false)
     private let showsMoreEvents = State(initialValue: false)
     private let isHoveringSkip = State(initialValue: false)
-    private let isRefreshing = State(initialValue: false)
-    private let isTitleDimmed = State(initialValue: false)
+    private let refreshStart = State<Date?>(initialValue: nil)
     /// Follows `optionalRows` with an animation. Animating in place would not resize the window smoothly.
     private let shownRows = State<OptionalRows?>(initialValue: nil)
 
@@ -68,10 +67,8 @@ struct Panel: View {
 
     private var titleButton: some View {
         Button(action: refresh) {
-            Text("Calendar Notifier")
+            SweepingText(text: "Calendar Notifier", start: refreshStart.wrappedValue)
                 .font(.headline)
-                .opacity(isTitleDimmed.wrappedValue ? 0.35 : 1)
-                .animation(reduceMotion ? nil : .easeInOut(duration: Self.pulseDuration), value: isTitleDimmed.wrappedValue)
                 .padding(.horizontal, 8)
                 .frame(height: 28)
         }
@@ -81,20 +78,7 @@ struct Panel: View {
         .padding(.vertical, -6)
         .help("Refresh")
         .accessibilityHint("Refreshes your calendars and GitHub status, and checks for an update")
-        .accessibilityValue(isRefreshing.wrappedValue ? "Refreshing" : "")
-        .task(id: isRefreshing.wrappedValue) { await pulseTitle() }
-    }
-
-    /// Half a pulse.
-    private static let pulseDuration = 0.6
-
-    /// With Reduce Motion on, the title stays dimmed instead.
-    private func pulseTitle() async {
-        while isRefreshing.wrappedValue, !Task.isCancelled {
-            isTitleDimmed.wrappedValue = reduceMotion || !isTitleDimmed.wrappedValue
-            try? await Task.sleep(for: .seconds(Self.pulseDuration))
-        }
-        isTitleDimmed.wrappedValue = false
+        .accessibilityValue(refreshStart.wrappedValue == nil ? "" : "Refreshing")
     }
 
     private var headerPillContent: HeaderPillContent? {
@@ -823,12 +807,11 @@ struct Panel: View {
 
     /// Shows no popups. Each account shows its own problems, and the app checks for an update again within the hour.
     private func refresh() {
-        guard !isRefreshing.wrappedValue else { return }
-        isRefreshing.wrappedValue = true
+        guard refreshStart.wrappedValue == nil else { return }
+        let start = Date.now
+        refreshStart.wrappedValue = start
         Task {
-            defer { isRefreshing.wrappedValue = false }
-            // Most refreshes are so quick that the title would only flicker.
-            async let minimumTime: Void = Task.sleep(for: .seconds(1))
+            defer { refreshStart.wrappedValue = nil }
             async let updateCheck: Void = updates.check()
             clock.refresh()
             settings.refreshOpensAtLogin()
@@ -837,7 +820,7 @@ struct Panel: View {
             // Comes after the calendars, which tell whether you are out of office.
             await gitHub.sync()
             do { try await updateCheck } catch { Log.failure("check for an update", error) }
-            try? await minimumTime
+            try? await Task.sleep(for: .seconds(SweepingText.timeLeftInSweep(since: start)))
         }
     }
 
@@ -969,6 +952,50 @@ private struct Checkmark: Shape {
             path.addLine(to: CGPoint(x: rect.minX + rect.width * 5 / 16, y: rect.maxY))
             path.addLine(to: CGPoint(x: rect.maxX, y: rect.minY))
         }
+    }
+}
+
+/// Text with a faded band that moves across it from left to right, again and again from the start date on.
+/// Each sweep starts and ends with the band outside the text, so that the color never jumps.
+private struct SweepingText: View {
+    let text: String
+    let start: Date?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private static let duration = 1.4
+    /// As a part of the width of the text.
+    private static let bandWidth = 0.9
+    /// The curve of a cosine, because a straight fade would show an edge in the middle of the band.
+    private static let band = Gradient(stops: stride(from: 0, through: 1, by: 0.125).map { position in
+        let fade = (1 - cos(2 * .pi * position)) / 2
+        return Gradient.Stop(color: .primary.opacity(1 - 0.7 * fade), location: position)
+    })
+
+    /// Waiting for it lets the band leave the text before it stops.
+    static func timeLeftInSweep(since start: Date) -> Double {
+        duration - max(0, Date.now.timeIntervalSince(start)).truncatingRemainder(dividingBy: duration)
+    }
+
+    var body: some View {
+        TimelineView(.animation(paused: start == nil || reduceMotion)) { timeline in
+            let center = bandCenter(at: timeline.date)
+            Text(text)
+                .foregroundStyle(
+                    LinearGradient(
+                        gradient: Self.band,
+                        startPoint: UnitPoint(x: center - Self.bandWidth / 2, y: 0.5),
+                        endPoint: UnitPoint(x: center + Self.bandWidth / 2, y: 0.5)))
+        }
+        // With Reduce Motion on, the text only fades.
+        .animation(.easeInOut(duration: 0.35)) { $0.opacity(start != nil && reduceMotion ? 0.5 : 1) }
+    }
+
+    private func bandCenter(at date: Date) -> Double {
+        // The band is a bit further out than it needs to be, because a sweep can end a few frames late.
+        let first = -Self.bandWidth / 2 - 0.15
+        guard let start, !reduceMotion else { return first }
+        let progress = (max(0, date.timeIntervalSince(start)) / Self.duration).truncatingRemainder(dividingBy: 1)
+        return first + (1 - 2 * first) * progress
     }
 }
 
