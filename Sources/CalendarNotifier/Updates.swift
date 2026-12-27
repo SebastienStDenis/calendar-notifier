@@ -47,13 +47,13 @@ final class Updates {
               // Lets the window open first, so that the fade is visible.
               (try? await Task.sleep(for: .seconds(0.3))) != nil else { return }
         UserDefaults.standard.removeObject(forKey: Self.updatedVersionKey)
-        await announce(.updated(version: version), for: 3.25)
+        await announce(.updated(version: version), for: 3)
     }
 
     /// Does nothing if the check found an update.
     func announceUpToDate() async {
         guard available == nil, let version = Self.installedVersion else { return }
-        await announce(.upToDate(version: version), for: 2.25)
+        await announce(.upToDate(version: version), for: 2)
     }
 
     private func announce(_ announcement: Announcement, for seconds: Double) async {
