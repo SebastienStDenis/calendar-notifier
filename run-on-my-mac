@@ -1,0 +1,323 @@
+#!/bin/bash
+# Runs one GitHub Actions job on this Mac: "run-on-my-mac 48" for a pull request, "run-on-my-mac release" for a release.
+#
+# The repo is public, so the runner takes a single job, chosen by a random label that is only published once the
+# runner is already waiting for it, and refuses any job other than the one asked for.
+set -euo pipefail
+
+repo="SebastienStDenis/calendar-notifier"
+api="repos/$repo"
+cache="$HOME/Library/Caches/calendar-notifier-runner"
+
+target="${1:-}"
+label="my-mac-$(uuidgen | tr -d - | tr '[:upper:]' '[:lower:]')"
+dir=""
+runner_id=""
+runner_pid=""
+run_id=""
+requested=""
+finished=""
+replaced="" # GitHub's own run, which gets the job back if this Mac doesn't finish it.
+
+fail() {
+  echo "$*" >&2
+  exit 1
+}
+
+run_status() {
+  gh api "$api/actions/runs/$1" --jq .status 2>/dev/null || true
+}
+
+wait_until_completed() {
+  local i
+  for ((i = 0; i < 30; i++)); do
+    [[ "$(run_status "$1")" == completed ]] && return 0
+    sleep 2
+  done
+  return 1
+}
+
+newest_run() {
+  gh api "$api/actions/workflows/$workflow/runs?$run_filter&per_page=1" --jq '.workflow_runs[0].id // 0'
+}
+
+find_run() {
+  local newest
+  [[ -z "$run_id" ]] || return 0
+  newest="$(newest_run 2>/dev/null || echo 0)"
+  if [[ "$newest" != 0 && "$newest" != "$previous_run" ]]; then
+    run_id="$newest"
+    echo "Follow it at https://github.com/$repo/actions/runs/$run_id"
+  fi
+}
+
+current_commit() {
+  if [[ "$target" == release ]]; then
+    gh api "$api/commits/main" --jq .sha
+  else
+    gh api "$api/pulls/$target" --jq 'select(.state == "open") | .head.sha'
+  fi
+}
+
+stop_runner() {
+  local i
+  [[ -n "$runner_pid" ]] || return 0
+  # The runner has its own process group. An interrupt makes it cancel its job and sign off.
+  kill -INT -- "-$runner_pid" 2>/dev/null || true
+  for ((i = 0; i < 20; i++)); do
+    kill -0 -- "-$runner_pid" 2>/dev/null || break
+    sleep 1
+  done
+  kill -KILL -- "-$runner_pid" 2>/dev/null || true
+}
+
+cleanup() {
+  local status=$?
+  trap - EXIT
+  trap '' INT TERM HUP
+  set +e
+  [[ -n "$finished" || -z "$runner_id" ]] || echo "Stopping and cleaning up."
+  stop_runner
+  # GitHub has already removed the runner if it took a job.
+  [[ -z "$runner_id" ]] || gh api --silent -X DELETE "$api/actions/runners/$runner_id" 2>/dev/null
+  if [[ -n "$requested" && "$target" != release ]]; then
+    gh api --silent -X DELETE "$api/labels/$label" 2>/dev/null
+  fi
+  if [[ -n "$requested" && -z "$finished" ]]; then
+    find_run
+    if [[ -n "$run_id" && "$(run_status "$run_id")" != completed ]]; then
+      gh api --silent -X POST "$api/actions/runs/$run_id/cancel" 2>/dev/null
+      wait_until_completed "$run_id" || gh api --silent -X POST "$api/actions/runs/$run_id/force-cancel" 2>/dev/null
+    fi
+  fi
+  # A pull request's own run is only canceled once the new one exists.
+  if [[ -n "$replaced" && -z "$finished" && ( -n "$run_id" || "$target" == release ) ]]; then
+    if [[ "$(current_commit 2>/dev/null)" != "$commit" ]]; then
+      echo "There is a newer commit, so GitHub's own run for it takes over."
+    elif wait_until_completed "$replaced" && gh api --silent -X POST "$api/actions/runs/$replaced/rerun" 2>/dev/null; then
+      echo "Gave the job back to GitHub: https://github.com/$repo/actions/runs/$replaced"
+    else
+      echo "Could not give the job back to GitHub. Re-run it at https://github.com/$repo/actions/runs/$replaced" >&2
+    fi
+  fi
+  [[ -z "$dir" ]] || rm -rf "$dir"
+  exit "$status"
+}
+
+check_mac() {
+  local version
+  [[ "$(uname -s)" == Darwin ]] || fail "This only runs on a Mac."
+  version="$(xcodebuild -version 2>/dev/null | awk '/^Xcode/ { print int($2) }')" || true
+  [[ "${version:-0}" -ge 27 ]] || fail "Install Xcode 27 or later and open it once. If it is installed, select it with: sudo xcode-select -s /Applications/Xcode.app"
+}
+
+list_waiting() {
+  local status waiting=""
+  for status in queued pending; do
+    waiting+="$(gh api "$api/actions/runs?status=$status&per_page=100" --jq '.workflow_runs[]
+      | select(.path | test("/(pull-request|release)\\.yml"))
+      | (if .event == "pull_request" then (.pull_requests[0].number // "?" | tostring) else "release" end)
+        + "\t" + .display_title')"
+    [[ -z "$waiting" || "$waiting" == *$'\n' ]] || waiting+=$'\n'
+  done
+  if [[ -z "$waiting" ]]; then
+    echo "No jobs are waiting for a Mac."
+  else
+    echo "Waiting for a Mac. Run one here with: ./run-on-my-mac <number or release>"
+    printf '%s' "$waiting"
+  fi
+}
+
+check_pull_request() {
+  local me pull author source state mergeable run status conclusion i
+  me="$(gh api user --jq .login)"
+  for ((i = 0; i < 10; i++)); do
+    pull="$(gh api "$api/pulls/$target" --jq '[.user.login, .head.repo.full_name // "a deleted repo", .state, .head.sha, (.mergeable | tostring)] | join(" ")')" ||
+      fail "Could not read pull request $target."
+    read -r author source state commit mergeable <<<"$pull"
+    [[ "$mergeable" == null && "$state" == open ]] || break # GitHub is still working it out.
+    sleep 2
+  done
+  [[ "$state" == open ]] || fail "Pull request $target is not open."
+  [[ "$source" == "$repo" ]] || fail "Pull request $target comes from another repo, so its code should not run on your Mac."
+  [[ "$author" == "$me" ]] || fail "Pull request $target is by $author, not you, so its code should not run on your Mac."
+  [[ "$mergeable" == true ]] || fail "Pull request $target has conflicts with main, so GitHub can't test it."
+
+  workflow="pull-request.yml"
+  run_filter="event=pull_request&head_sha=$commit"
+  expected_event="pull_request"
+  expected_ref="refs/pull/$target/merge"
+
+  run="$(gh api "$api/actions/workflows/$workflow/runs?$run_filter&per_page=1" --jq '.workflow_runs[0] // empty | [.id, .status, .conclusion // "none"] | join(" ")')"
+  read -r run status conclusion <<<"$run" || true
+  [[ "$status" != in_progress ]] || fail "GitHub is already running this: https://github.com/$repo/actions/runs/$run"
+  [[ "$conclusion" != success ]] || fail "The latest commit of pull request $target has already passed."
+  if [[ -n "$run" && ( "$status" != completed || "$conclusion" == cancelled ) ]]; then
+    replaced="$run"
+  fi
+}
+
+check_not_published() {
+  local published
+  published="$(gh api "$api/releases?per_page=1" --jq '.[0].target_commitish // ""')"
+  [[ "$published" != "$commit" ]] || fail "The latest commit on main is already released."
+}
+
+unfinished_releases() {
+  gh api "$api/actions/workflows/release.yml/runs?per_page=30" --jq '.workflow_runs[] | select(.status != "completed") | [.id, .status] | join(" ")'
+}
+
+check_release() {
+  commit="$(current_commit)"
+  workflow="release.yml"
+  run_filter="event=workflow_dispatch"
+  expected_event="workflow_dispatch"
+  expected_ref="refs/heads/main"
+  check_not_published
+  [[ "$(unfinished_releases)" != *in_progress* ]] || fail "GitHub is already publishing a release: https://github.com/$repo/actions/workflows/release.yml"
+}
+
+# Only one release can run at a time, so GitHub's waiting ones have to go first.
+cancel_waiting_releases() {
+  local runs run status
+  runs="$(unfinished_releases)"
+  [[ "$runs" != *in_progress* ]] || fail "GitHub has just started publishing a release."
+  while read -r run status; do
+    [[ -n "$run" ]] || continue
+    [[ -n "$replaced" ]] || replaced="$run"
+    gh api --silent -X POST "$api/actions/runs/$run/cancel" || true
+    wait_until_completed "$run" || fail "Could not cancel GitHub's own release."
+  done <<<"$runs"
+  # One may have finished before it could be canceled.
+  check_not_published
+}
+
+download_runner() {
+  local arch name url digest
+  case "$(uname -m)" in
+    arm64) arch=arm64 ;;
+    *) arch=x64 ;;
+  esac
+  read -r name url digest <<<"$(gh api repos/actions/runner/releases/latest --jq ".assets[]
+    | select(.name | test(\"^actions-runner-osx-$arch-[0-9.]+\\\\.tar\\\\.gz\$\"))
+    | [.name, .browser_download_url, .digest] | join(\" \")")"
+  [[ -n "$name" && "$digest" == sha256:* ]] || fail "Could not find GitHub's runner app."
+  archive="$cache/$name"
+  if [[ ! -f "$archive" ]]; then
+    echo "Downloading GitHub's runner app."
+    mkdir -p "$cache"
+    rm -f "$cache"/actions-runner-*
+    curl -fsSL -o "$archive.part" "$url"
+    mv "$archive.part" "$archive"
+  fi
+  if [[ "$(shasum -a 256 "$archive" | cut -d ' ' -f 1)" != "${digest#sha256:}" ]]; then
+    rm -f "$archive"
+    fail "GitHub's runner app did not download correctly. Try again."
+  fi
+}
+
+remove_leftover_runners() {
+  local id
+  for id in $(gh api "$api/actions/runners?per_page=100" --jq '.runners[] | select((.name | startswith("my-mac-")) and .status == "offline") | .id'); do
+    gh api --silent -X DELETE "$api/actions/runners/$id" || true
+  done
+}
+
+start_runner() {
+  local config i
+  mkdir "$dir/runner"
+  tar -xzf "$archive" -C "$dir/runner"
+  # Runs before the job's first step, and a failure stops the job.
+  cat >"$dir/check-job.sh" <<EOF
+if [[ "\$GITHUB_REPOSITORY" != "$repo" || "\$GITHUB_EVENT_NAME" != "$expected_event" || "\$GITHUB_REF" != "$expected_ref" ]]; then
+  echo "This is not the job that run-on-my-mac asked for."
+  exit 1
+fi
+touch "$dir/started"
+EOF
+  config="$(gh api -X POST "$api/actions/runners/generate-jitconfig" -f name="$label" -F runner_group_id=1 -f "labels[]=$label" \
+    --jq '[.runner.id, .encoded_jit_config] | join(" ")')" || fail "Could not add a runner. Sign in to gh as the owner of $repo."
+  runner_id="${config%% *}"
+
+  # Job control gives the runner its own process group, so that Ctrl-C reaches it only through cleanup.
+  set -m
+  env -u GH_TOKEN -u GITHUB_TOKEN \
+    ACTIONS_RUNNER_INPUT_JITCONFIG="${config#* }" \
+    ACTIONS_RUNNER_HOOK_JOB_STARTED="$dir/check-job.sh" \
+    "$dir/runner/run.sh" >"$dir/runner.log" 2>&1 </dev/null &
+  runner_pid=$!
+  set +m
+  caffeinate -i -w "$runner_pid" &
+
+  for ((i = 0; i < 45; i++)); do
+    kill -0 "$runner_pid" 2>/dev/null || break
+    [[ "$(gh api "$api/actions/runners/$runner_id" --jq .status 2>/dev/null)" != online ]] || return 0
+    sleep 2
+  done
+  cat "$dir/runner.log" >&2
+  fail "The runner did not start."
+}
+
+request_job() {
+  previous_run="$(newest_run)"
+  requested=1
+  if [[ "$target" == release ]]; then
+    gh api --silent -X POST "$api/actions/workflows/$workflow/dispatches" -f ref=main -f "inputs[runner]=$label"
+  else
+    # Unlike a manual run, a run started by a label counts as the pull request's own check. It also cancels GitHub's.
+    gh api --silent -X POST "$api/issues/$target/labels" -f "labels[]=$label"
+  fi
+}
+
+follow_job() {
+  local i started="" conclusion
+  for ((i = 0; ; i++)); do
+    find_run
+    if [[ -z "$started" && -f "$dir/started" ]]; then
+      started=1
+      echo "Running on this Mac. Keep it awake, and press Ctrl-C to stop."
+    fi
+    kill -0 "$runner_pid" 2>/dev/null || break
+    [[ -z "$run_id" || "$(run_status "$run_id")" != completed ]] || break
+    [[ -n "$started" || "$i" -lt 60 ]] || fail "GitHub did not send the job to this Mac."
+    sleep 5
+  done
+  if [[ -z "$run_id" ]] || ! wait_until_completed "$run_id"; then
+    fail "The job did not finish."
+  fi
+  conclusion="$(gh api "$api/actions/runs/$run_id" --jq .conclusion)"
+  case "$conclusion" in
+    success)
+      finished=1
+      echo "Passed."
+      ;;
+    cancelled) fail "The job was canceled." ;;
+    *)
+      [[ -f "$dir/started" ]] || fail "The job did not run on this Mac."
+      finished=1
+      gh run view "$run_id" -R "$repo" --log-failed | tail -n 60 || true
+      fail "Failed."
+      ;;
+  esac
+}
+
+command -v gh >/dev/null || fail "Install GitHub's command line tool from https://cli.github.com, then run: gh auth login"
+gh auth status >/dev/null 2>&1 || fail "Sign in to GitHub first: gh auth login"
+
+case "$target" in
+  "") list_waiting; exit ;;
+  release) check_mac; check_release ;;
+  *[!0-9]*) fail "Usage: ./run-on-my-mac [pull request number | release]" ;;
+  *) check_mac; check_pull_request ;;
+esac
+
+trap cleanup EXIT
+trap 'exit 130' INT TERM HUP
+dir="$(mktemp -d)"
+download_runner
+remove_leftover_runners
+echo "Starting a runner for one job."
+start_runner
+[[ "$target" != release ]] || cancel_waiting_releases
+request_job
+follow_job

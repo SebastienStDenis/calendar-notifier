@@ -25,6 +25,16 @@ The app checks for updates every hour. To check right away, choose "Check for Up
 swift test
 ```
 
+Pull requests are tested on GitHub's Macs, which can have a long queue. To run one job on your own Mac instead, install Xcode 27 and [`gh`](https://cli.github.com), sign in with `gh auth login` as the repo's owner, and run:
+
+```
+./run-on-my-mac          # List the jobs waiting for a Mac
+./run-on-my-mac 48       # Test and build pull request 48
+./run-on-my-mac release  # Publish a release from main
+```
+
+It only takes your own pull requests, whose code then runs with your account's access to your Mac.
+
 ## Uninstall
 
 Turn off "Open at Login" in the app's settings and quit the app. Then delete:
