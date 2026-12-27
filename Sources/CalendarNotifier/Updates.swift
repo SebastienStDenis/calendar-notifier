@@ -14,7 +14,10 @@ final class Updates {
     private var skippedVersion = UserDefaults.standard.string(forKey: "skippedVersion")
 
     /// The progress of a check that you asked for. The hourly check does not show any.
-    enum CheckStatus { case checking, upToDate }
+    enum CheckStatus: Equatable {
+        case checking
+        case upToDate(version: String)
+    }
 
     enum InstallStatus: String {
         case updating = "Updating"
@@ -59,9 +62,9 @@ final class Updates {
         try await minimumTime
         if available != nil {
             setSkippedVersion(nil)
-        } else {
-            checkStatus = .upToDate
-            try await Task.sleep(for: .seconds(1.5))
+        } else if let version = Self.installedVersion {
+            checkStatus = .upToDate(version: version)
+            try await Task.sleep(for: .seconds(2))
         }
     }
 
