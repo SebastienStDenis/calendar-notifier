@@ -23,8 +23,8 @@ final class GitHub {
     }
     private var needsYouToSetBusy = false
     private var isTokenRejected = false
-    /// Whether the last change was refused, which a popup has told you.
-    private var isStatusRestricted = false
+    /// A popup has told you that busy could not be set for the event you are in.
+    private var hasShownRestriction = false
     private let accounts: Accounts
     private var client: GitHubClient?
     private var lastWork: Task<Void, Error>?
@@ -86,7 +86,7 @@ final class GitHub {
             if !hasAccount { calendarSync.isOn = true }
             client = GitHubClient(token: token, transport: Accounts.transport)
             isTokenRejected = false
-            isStatusRestricted = false
+            hasShownRestriction = false
             status = nil
             needsYouToSetBusy = false
             problem = nil
@@ -130,28 +130,33 @@ final class GitHub {
 
     /// Ends with the event you are in. Outside of one, it has no end.
     func setBusy() async throws {
-        try await run { [self] client in
-            let current = try await client.status(now: .now)
-            guard current?.isBusy != true else {
-                status = current
-                return
+        do {
+            try await run { [self] client in
+                let current = try await client.status(now: .now)
+                guard current?.isBusy != true else {
+                    status = current
+                    return
+                }
+                // Without the account the events are gone too, and busy would have no end.
+                guard hasAccount else { return }
+                calendarSync.willTurnBackOn()
+                guard let end = CalendarStatusSync.busyEnd(accounts.allOutOfOffice, now: .now) else {
+                    try await client.setBusy(until: nil)
+                    status = .busy(until: nil)
+                    return
+                }
+                try await setBusy(until: end, client)
             }
-            // Without the account the events are gone too, and busy would have no end.
-            guard hasAccount else { return }
-            calendarSync.willTurnBackOn()
-            guard let end = CalendarStatusSync.busyEnd(accounts.allOutOfOffice, now: .now) else {
-                try await client.setBusy(until: nil)
-                status = .busy(until: nil)
-                return
-            }
-            try await setBusy(until: end, client)
+        } catch GitHubError.statusRestricted {
+            hasShownRestriction = true
+            throw GitHubError.statusRestricted
         }
     }
 
     func sync() async {
         if let end = status?.end, end <= .now { status = nil }
         try? await run { [self] client in
-            var action = "check"
+            var isClearing = false
             do {
                 let current = try await client.status(now: .now)
                 status = current
@@ -159,20 +164,22 @@ final class GitHub {
                     status: current, events: accounts.allOutOfOffice, isComplete: accounts.haveOutOfOffice, now: .now)
                 switch step {
                 case .setBusy(let end):
-                    action = "set"
                     try await setBusy(until: end, client)
                 case .clear:
-                    action = "clear"
+                    isClearing = true
                     try await clear(client)
                 case nil: break
                 }
             } catch GitHubError.statusRestricted {
+                // Even reading the status is refused, which only matters when there is something to change.
+                let needsChange = isClearing || calendarSync.wantsBusy(accounts.allOutOfOffice, now: .now)
                 // It is tried again every minute, so only the first time shows a popup.
-                if !isStatusRestricted {
+                if needsChange, !hasShownRestriction {
                     showAlert(
-                        "Calendar Notifier could not \(action) your GitHub status",
+                        "Calendar Notifier could not \(isClearing ? "clear" : "set") your GitHub status",
                         GitHubError.statusRestricted.localizedDescription)
                 }
+                hasShownRestriction = needsChange
                 throw GitHubError.statusRestricted
             }
         }
@@ -208,12 +215,11 @@ final class GitHub {
             do {
                 try await work(client)
                 isTokenRejected = false
-                isStatusRestricted = false
+                hasShownRestriction = false
                 problem = nil
                 lastChecked = .now
             } catch GitHubError.statusRestricted {
                 isTokenRejected = false
-                isStatusRestricted = true
                 problem = nil
                 lastChecked = .now
                 throw GitHubError.statusRestricted
