@@ -91,9 +91,12 @@ struct Panel: View {
                 .accessibilityHidden(announcement != nil)
             if let announcement {
                 // The check mark comes last, so that the text starts where the title does.
-                HStack(spacing: 8) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text(announcement.text).font(.headline.weight(.regular))
-                    checkmark(lineWidth: 1.4).accessibilityHidden(true)
+                    checkmark(lineWidth: 1.4)
+                        // Stands on the same line as the letters. Its own line sticks out of its frame a little.
+                        .alignmentGuide(.firstTextBaseline) { $0[.bottom] + 1 }
+                        .accessibilityHidden(true)
                 }
                 .transition(.opacity)
             }
