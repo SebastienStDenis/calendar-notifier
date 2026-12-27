@@ -449,7 +449,7 @@ struct Panel: View {
                     color: calendar.color.flatMap(Color.init(hex:)) ?? .accentColor
                 ) { toggle(calendar, in: account) }
             }
-            statusLine(accounts.problems[account.email] ?? lastChecked(accounts.lastChecked[account.email]))
+            statusLine(accounts.problems[account.email], lastChecked: accounts.lastChecked[account.email])
         }
     }
 
@@ -462,7 +462,7 @@ struct Panel: View {
             signIn: connectGitHub, showWarning: showRestrictedStatus, remove: disconnectGitHub
         ) {
             CheckRow(name: "Sync Busy Status From Calendar OOO", isOn: gitHub.isSyncOn, toggle: toggleGitHubSync)
-            statusLine(gitHub.problem ?? lastChecked(gitHub.lastChecked))
+            statusLine(gitHub.problem, lastChecked: gitHub.lastChecked)
         }
         .task { if gitHub.accountName == nil { await gitHub.loadAccountName() } }
     }
@@ -549,8 +549,9 @@ struct Panel: View {
         .accessibilityLabel(label)
     }
 
-    private func statusLine(_ text: String) -> some View {
-        Text(text)
+    private func statusLine(_ problem: CheckProblem?, lastChecked: Date?) -> some View {
+        let text = statusText(problem, lastChecked: lastChecked)
+        return Text(text)
             .font(.caption)
             .foregroundStyle(.secondary)
             .lineLimit(1)
@@ -560,10 +561,12 @@ struct Panel: View {
             .padding(.bottom, 5)
     }
 
-    private func lastChecked(_ date: Date?) -> String {
-        guard let date else { return "Not checked yet" }
-        let isToday = Calendar.current.isDateInToday(date)
-        return "Last checked \(date.formatted(date: isToday ? .omitted : .abbreviated, time: .shortened))"
+    private func statusText(_ problem: CheckProblem?, lastChecked: Date?) -> String {
+        if case .explained(let text) = problem { return text }
+        guard let lastChecked else { return problem == nil ? "Not checked yet" : "Could not check yet" }
+        let isToday = Calendar.current.isDateInToday(lastChecked)
+        let time = lastChecked.formatted(date: isToday ? .omitted : .abbreviated, time: .shortened)
+        return problem == nil ? "Last checked \(time)" : "Could not check since \(time)"
     }
 
     private func animate(_ change: () -> Void) {
@@ -585,7 +588,8 @@ struct Panel: View {
         do {
             try accounts.toggleCalendar(calendar.id, email: account.email)
         } catch {
-            showAlert("Could not save this setting", error.localizedDescription)
+            Log.failure("save a calendar setting", error)
+            showAlert("Could not save this setting", "Try again later.")
         }
         Task { await accounts.checkAll() }
     }
@@ -618,7 +622,8 @@ struct Panel: View {
                 await accounts.checkAll()
             } catch SignInError.cancelled {
             } catch {
-                showAlert("Could not sign in", error.localizedDescription)
+                Log.failure("sign in to Google", error)
+                showAlert("Could not sign in", error.explanation ?? Self.connectionAdvice)
             }
         }
     }
@@ -641,7 +646,8 @@ struct Panel: View {
 
     private func showRestrictedStatus() {
         showAlert(
-            "Calendar Notifier could not access your GitHub status", GitHubError.statusRestricted.localizedDescription)
+            "Calendar Notifier could not access your GitHub status",
+            GitHubError.statusRestricted.explanation ?? Self.connectionAdvice)
     }
 
     private func openGitHub(copying code: String) {
@@ -651,10 +657,13 @@ struct Panel: View {
         NSWorkspace.shared.open(URL(string: "https://github.com/login/device")!)
     }
 
+    private static let connectionAdvice = "Check your internet connection or try again later."
+
     private func attempt(_ failure: String, _ work: @escaping () async throws -> Void) {
         Task.immediate {
             do { try await work() } catch GitHubError.statusRestricted { showRestrictedStatus() } catch {
-                showAlert(failure, error.localizedDescription)
+                Log.failure("do what you clicked for GitHub", error)
+                showAlert(failure, error.explanation ?? Self.connectionAdvice)
             }
         }
     }
@@ -674,7 +683,7 @@ struct Panel: View {
             // The pill would fade in unseen while the menu is still closing.
             try? await Task.sleep(for: .seconds(0.25))
             do { try await updates.checkNow() } catch {
-                showAlert("Could not check for an update", "Check your internet connection or try again later.")
+                showAlert("Could not check for an update", Self.connectionAdvice)
             }
         }
     }
@@ -682,7 +691,7 @@ struct Panel: View {
     private func installUpdate() {
         Task.immediate {
             do { try await updates.install() } catch {
-                showAlert("Could not update", "Check your internet connection or try again later.")
+                showAlert("Could not update", Self.connectionAdvice)
             }
         }
     }
@@ -696,7 +705,8 @@ struct Panel: View {
         do {
             try settings.setOpensAtLogin(isOn)
         } catch {
-            showAlert("Could not change this setting", error.localizedDescription)
+            Log.failure("change opening at login", error)
+            showAlert("Could not change this setting", "Try again later.")
         }
     }
 }

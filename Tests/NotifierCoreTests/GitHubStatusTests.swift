@@ -304,6 +304,14 @@ func turningOffBusySetElsewhereSkipsTheCurrentEvent(status: GitHubStatus?) {
     } catch GitHubError.statusRestricted {}
 }
 
+@Test func explainsOnlyErrorsYouCanFix() {
+    #expect(GitHubError.failed("internal reason").explanation == nil)
+    #expect(HTTPError(status: 500, body: "internal reason").explanation == nil)
+    #expect(URLError(.timedOut).explanation == nil)
+    #expect(GitHubError.statusRestricted.explanation != nil)
+    #expect(AuthError.calendarNotAllowed.explanation != nil)
+}
+
 @Test func readsAllPagesOfOutOfOfficeEvents() async throws {
     let sync = CalendarSync { request in
         let query = URLComponents(url: request.url!, resolvingAgainstBaseURL: false)!.queryItems!

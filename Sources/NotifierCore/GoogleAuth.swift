@@ -1,13 +1,13 @@
 import CryptoKit
 import Foundation
 
-public enum AuthError: Error, LocalizedError {
+public enum AuthError: ExplainedError {
     case signInExpired
     case incompleteResponse
     case denied
     case calendarNotAllowed
 
-    public var errorDescription: String? {
+    public var explanation: String? {
         switch self {
         case .signInExpired: return "Sign in again"
         case .incompleteResponse: return "Google did not finish the sign-in. Try again."

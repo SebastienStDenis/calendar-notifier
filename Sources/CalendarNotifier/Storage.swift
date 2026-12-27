@@ -2,8 +2,8 @@ import Foundation
 import NotifierCore
 import Security
 
-struct KeychainError: Error, LocalizedError {
-    var errorDescription: String? { "Could not use the Keychain. Allow access if your Mac asks." }
+struct KeychainError: ExplainedError {
+    var explanation: String? { "Could not use the Keychain. Allow access if your Mac asks." }
 }
 
 enum Storage {

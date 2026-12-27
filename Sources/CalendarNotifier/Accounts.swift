@@ -1,11 +1,17 @@
 import AppKit
 import NotifierCore
 
+/// What the line below an account tells you.
+enum CheckProblem {
+    case failed
+    case explained(String)
+}
+
 @MainActor
 @Observable
 final class Accounts {
     private(set) var states = Storage.loadAccounts()
-    private(set) var problems: [String: String] = [:]
+    private(set) var problems: [String: CheckProblem] = [:]
     private(set) var lastChecked: [String: Date] = [:]
     var readsOutOfOffice = false {
         didSet { if !readsOutOfOffice { outOfOffice = [:] } }
@@ -155,6 +161,7 @@ final class Accounts {
                     guard states.contains(where: { $0.email == email }) else { return }
                     if readsOutOfOffice { outOfOffice[email] = events }
                 } catch {
+                    Log.failure("check out of office events", error)
                     failed.append("Out of office")
                 }
             }
@@ -164,12 +171,13 @@ final class Accounts {
                     try await check(calendar, email: email, token: token)
                     try await loadUpcoming(calendar.id, email: email, token: token)
                 } catch {
+                    Log.failure("check a calendar", error)
                     failed.append(calendar.name)
                 }
             }
             guard states.contains(where: { $0.email == email }) else { return }
             expiredSignIns.remove(email)
-            problems[email] = failed.isEmpty ? nil : "Could not check: \(failed.joined(separator: ", "))"
+            problems[email] = failed.isEmpty ? nil : .explained("Could not check: \(failed.joined(separator: ", "))")
             if failed.isEmpty { lastChecked[email] = .now }
         } catch where !states.contains(where: { $0.email == email }) {
             // The account was removed while Google was answering.
@@ -182,7 +190,8 @@ final class Accounts {
             }
         } catch {
             if (error as? HTTPError)?.status == 401 { accessTokens[email] = nil }
-            problems[email] = error.localizedDescription
+            Log.failure("check a Google account", error)
+            problems[email] = error.explanation.map(CheckProblem.explained) ?? .failed
         }
     }
 

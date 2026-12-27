@@ -7,7 +7,7 @@ final class GitHub {
     private(set) var status: GitHubStatus?
     /// The code to enter on GitHub while connecting.
     private(set) var signInCode: String?
-    private(set) var problem: String?
+    private(set) var problem: CheckProblem?
     /// The status is scoped to an organization that blocks the app. Stays set until a check works.
     private(set) var isStatusRestricted = false
     private(set) var lastChecked: Date?
@@ -226,7 +226,8 @@ final class GitHub {
                     problem = nil
                     status = nil
                 } else {
-                    problem = error.localizedDescription
+                    problem = .failed
+                    Log.failure("check or change the GitHub status", error)
                 }
                 throw error
             }
