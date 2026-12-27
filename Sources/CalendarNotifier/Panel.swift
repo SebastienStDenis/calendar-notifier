@@ -33,6 +33,7 @@ struct Panel: View {
             settings.refreshOpensAtLogin()
             await notifications.refreshPermission()
         }
+        .task { await updates.announceUpdate() }
         .onAppear {
             clock.refresh()
             shownRows.wrappedValue = optionalRows
@@ -59,6 +60,7 @@ struct Panel: View {
     private var headerPillContent: HeaderPillContent? {
         if let status = updates.installStatus { return .update(status) }
         if let status = updates.checkStatus { return .check(status) }
+        if let version = updates.announcedVersion { return .updated(version) }
         return updates.isUnseen ? .update(nil) : nil
     }
 
@@ -70,6 +72,7 @@ struct Panel: View {
                     switch content {
                     case .check(let status): checkProgress(status)
                     case .update(let status): updateButton(status)
+                    case .updated(let version): updatedLabel(version)
                     }
                 }
                 .clipShape(.capsule)
@@ -89,14 +92,26 @@ struct Panel: View {
             ProgressView()
                 .controlSize(.small)
                 .opacity(isDone ? 0 : 1)
-            Checkmark()
-                .stroke(.secondary, style: StrokeStyle(lineWidth: 1.75, lineCap: .round, lineJoin: .round))
-                .frame(width: 12, height: 8.25)
-                .opacity(isDone ? 1 : 0)
+            pillCheckmark.opacity(isDone ? 1 : 0)
         }
-        .frame(width: 40, height: 28)
+        .frame(width: 28, height: 28)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(isDone ? "Up to Date" : "Checking for Update")
+    }
+
+    private func updatedLabel(_ version: String) -> some View {
+        HStack(spacing: 5) {
+            pillCheckmark.accessibilityHidden(true)
+            Text("Updated to \(version)").font(.subheadline.weight(.medium)).fixedSize()
+        }
+        .padding(.horizontal, 10)
+        .frame(height: 28)
+    }
+
+    private var pillCheckmark: some View {
+        Checkmark()
+            .stroke(.secondary, style: StrokeStyle(lineWidth: 1.75, lineCap: .round, lineJoin: .round))
+            .frame(width: 12, height: 8.25)
     }
 
     private func updateButton(_ status: Updates.InstallStatus?) -> some View {
@@ -678,6 +693,7 @@ struct Panel: View {
 private enum HeaderPillContent: Equatable {
     case check(Updates.CheckStatus)
     case update(Updates.InstallStatus?)
+    case updated(String)
 }
 
 private struct OptionalRows: Equatable {
