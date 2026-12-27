@@ -38,9 +38,9 @@ if [[ -n "$view_folder" || ( -t 1 && -z "${NO_COLOR:-}" && "${TERM:-dumb}" != du
   live=1 bold=$'\033[1m' dim=$'\033[2m' green=$'\033[32m' red=$'\033[31m' cyan=$'\033[36m' magenta=$'\033[35m' plain=$'\033[0m'
 fi
 if [[ "$(locale charmap 2>/dev/null)" == UTF-8 ]]; then
-  yes="✓" no="✗" none="–" full="━" empty="─" more="…" queued="○" active="●" pointer="❯" arrows="↑↓" back="←" spinner=(⠋ ⠙ ⠹ ⠸ ⠼ ⠴ ⠦ ⠧ ⠇ ⠏)
+  yes="✓" no="✗" none="–" full="━" empty="─" more="…" queued="○" active="●" pointer="❯" arrows="↑↓" back="←" forward="→" spinner=(⠋ ⠙ ⠹ ⠸ ⠼ ⠴ ⠦ ⠧ ⠇ ⠏)
 else
-  yes="+" no="x" none="-" full="#" empty="." more="..." queued="o" active="*" pointer=">" arrows="Up and Down" back="<-" spinner=("|" "/" "-" "\\")
+  yes="+" no="x" none="-" full="#" empty="." more="..." queued="o" active="*" pointer=">" arrows="Up and Down" back="<-" forward="->" spinner=("|" "/" "-" "\\")
 fi
 [[ -z "$view_folder" ]] || spinner=($'\005') # The list fills it in, so that it turns even while this waits for GitHub.
 yes="$green$yes$plain" no="$red$no$plain" none="$dim$none$plain"
@@ -684,8 +684,8 @@ check_jobs() {
       check_now
     fi
     state="starting locally"
-    if [[ "${job_ended[i]}" == 0 ]]; then
-      state="" # GitHub knows that it passed.
+    if [[ "${job_ended[i]}" == 0 || -f "$folder/seen" ]]; then
+      state="" # Shows what GitHub says.
     elif [[ -n "${job_ended[i]}" ]]; then
       state="failed"
       ((job_ended[i] < 128)) || state="stopped"
@@ -862,25 +862,21 @@ close_list() {
   stty "$settings"
 }
 
-# What Enter does with the chosen pull request.
-enter_hint() {
-  local job
-  if find_job "$chosen_number"; then
-    if [[ -n "${job_ended[job]}" ]]; then
-      echo ", Enter to view"
-    elif [[ "${states[chosen]}" == needs* ]]; then
-      echo ", Enter to answer"
-    else
-      echo ", Enter to watch"
-    fi
-    return
+# What Enter and the right arrow do. Enter comes first so that it stays in place.
+key_hints() {
+  local job="" action=view
+  find_job "$chosen_number" || job=""
+  if [[ -z "$job" || -n "${job_ended[job]}" ]]; then
+    case "${states[chosen]}" in
+      *merged*) ;;
+      running*) printf ', Enter to run locally' ;;
+      passed | failed | canceled | stopped) printf ', Enter to run again' ;;
+      *) printf ', Enter to run' ;;
+    esac
+  elif [[ "${states[chosen]}" == needs* ]]; then
+    action=answer
   fi
-  case "${states[chosen]}" in
-    *merged*) ;;
-    running*) echo ", Enter to run locally" ;;
-    passed) echo ", Enter to run again" ;;
-    *) echo ", Enter to run" ;;
-  esac
+  [[ -z "$job" ]] || printf ', %s to %s' "$forward" "$action"
 }
 
 draw_list() { # whether the list has been loaded
@@ -894,7 +890,7 @@ draw_list() { # whether the list has been loaded
     if ((count > 0)); then
       shown+="$(pull_request_rows "$first" "$last" "$chosen" | sed $'s/$/\033[K/')"$'\n'
       shown+="$end  $dim$(fit "${note:-https://github.com/$repo/pull/$chosen_number}" $((columns - 3)))$plain$end"
-      shown+="  $dim$(fit "$arrows to select, Esc to quit$(enter_hint)" $((columns - 3)))$plain$end"
+      shown+="  $dim$(fit "$arrows to select, Esc to quit$(key_hints)" $((columns - 3)))$plain$end"
     fi
   fi
   if [[ -f "$dir/offline" ]]; then
@@ -928,7 +924,7 @@ draw_job() {
   fi
   [[ ! -f "$folder/question" ]] || question="$end  $bold$(<"$folder/question")$plain y or n"
   if [[ -n "${job_ended[job]}" ]]; then
-    keys="$back Return to list, r to run again"
+    keys="$back Return to list, Enter to run again"
   else
     keys="$back Return to list, Ctrl-C to stop"
   fi
@@ -942,7 +938,7 @@ draw_job() {
 
 leave_job() {
   if find_job "$viewing" && [[ -n "${job_ended[job]}" ]]; then
-    forget_job "$viewing"
+    touch "$dir/jobs/$viewing/seen"
   fi
   viewing="" shown=""
   check_jobs
@@ -966,7 +962,7 @@ job_key() { # keys; the first one is used
         mv "$folder/answer.new" "$folder/answer"
       fi
       ;;
-    r*)
+    $'\n'* | $'\r'* | r*)
       if [[ -n "${job_ended[job]}" ]]; then
         scroll=""
         start_job "$viewing" "${job_titles[job]}"
@@ -1082,21 +1078,28 @@ pick_pull_requests() {
         $'\033' | q) leave 0; continue ;;
         $'\033[A' | $'\033OA' | k) choose $((chosen > 0 ? chosen - 1 : 0)) ;;
         $'\033[B' | $'\033OB' | j) choose $((chosen + 1)) ;;
-        $'\n' | $'\r' | $'\033[C' | $'\033OC') open_chosen ;;
+        $'\n' | $'\r') run_chosen ;;
+        $'\033[C' | $'\033OC') view_chosen ;;
       esac
       leaving=""
     done
   done
 }
 
-# Shows the chosen pull request's job. Enter starts it if there is none.
-open_chosen() {
-  ((count > 0)) || return 0
-  if ! find_job "$chosen_number"; then
-    [[ "$key" != $'\033'* ]] || return 0
-    [[ "${states[chosen]}" != *merged* ]] || return 0
-    start_job "$chosen_number" "${titles[chosen]}"
+# Does nothing if it is still running, so that Enter can't start it over.
+run_chosen() {
+  local job
+  ((count > 0)) && [[ "${states[chosen]}" != *merged* ]] || return 0
+  if find_job "$chosen_number" && [[ -z "${job_ended[job]}" ]]; then
+    return
   fi
+  start_job "$chosen_number" "${titles[chosen]}"
+  viewing="$chosen_number" scroll=""
+}
+
+view_chosen() {
+  local job
+  ((count > 0)) && find_job "$chosen_number" || return 0
   viewing="$chosen_number" scroll=""
 }
 
