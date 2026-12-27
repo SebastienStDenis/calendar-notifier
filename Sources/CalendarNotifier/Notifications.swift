@@ -11,7 +11,8 @@ final class Notifications: NSObject, UNUserNotificationCenterDelegate {
         didSet { UserDefaults.standard.set(isOffDismissed, forKey: "notificationsOffDismissed") }
     }
     private var isOffReopened = false
-    private let center = UNUserNotificationCenter.current()
+    /// Looked up when needed, because it crashes in tests, which do not run in an app.
+    private var center: UNUserNotificationCenter { .current() }
 
     /// From when they are turned off until you dismiss the message about it.
     var isOffUndismissed: Bool { !isAllowed && !isOffDismissed }

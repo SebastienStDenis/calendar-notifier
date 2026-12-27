@@ -8,15 +8,22 @@ struct UpdateError: Error {}
 final class Updates {
     private(set) var available: Release?
     private(set) var installStatus: InstallStatus?
-    private(set) var checkStatus: CheckStatus?
-    /// The version to announce after an update, for as long as the announcement shows.
-    private(set) var announcedVersion: String?
+    /// Only for a check that you asked for. The hourly check does not show anything.
+    private(set) var isChecking = false
+    /// Set for as long as it shows.
+    private(set) var announcement: Announcement?
     private var skippedVersion = UserDefaults.standard.string(forKey: "skippedVersion")
 
-    /// The progress of a check that you asked for. The hourly check does not show any.
-    enum CheckStatus: Equatable {
-        case checking
+    enum Announcement: Equatable {
         case upToDate(version: String)
+        case updated(version: String)
+
+        var text: String {
+            switch self {
+            case .upToDate(let version): "Up to date (\(version))"
+            case .updated(let version): "Updated to \(version)"
+            }
+        }
     }
 
     enum InstallStatus: String {
@@ -40,9 +47,19 @@ final class Updates {
               // Lets the window open first, so that the fade is visible.
               (try? await Task.sleep(for: .seconds(0.3))) != nil else { return }
         UserDefaults.standard.removeObject(forKey: Self.updatedVersionKey)
-        announcedVersion = version
-        try? await Task.sleep(for: .seconds(3))
-        announcedVersion = nil
+        await announce(.updated(version: version), for: 3)
+    }
+
+    /// Does nothing if the check found an update.
+    func announceUpToDate() async {
+        guard available == nil, let version = Self.installedVersion else { return }
+        await announce(.upToDate(version: version), for: 2)
+    }
+
+    private func announce(_ announcement: Announcement, for seconds: Double) async {
+        self.announcement = announcement
+        try? await Task.sleep(for: .seconds(seconds))
+        if self.announcement == announcement { self.announcement = nil }
     }
 
     func check() async throws {
@@ -53,19 +70,11 @@ final class Updates {
 
     /// Also shows an update that you skipped, because you asked for it.
     func checkNow() async throws {
-        guard checkStatus == nil else { return }
-        checkStatus = .checking
-        defer { checkStatus = nil }
-        // Most checks are so quick that the spinner would only flash.
-        async let minimumTime: Void = Task.sleep(for: .seconds(0.8))
+        guard !isChecking else { return }
+        isChecking = true
+        defer { isChecking = false }
         try await check()
-        try await minimumTime
-        if available != nil {
-            setSkippedVersion(nil)
-        } else if let version = Self.installedVersion {
-            checkStatus = .upToDate(version: version)
-            try await Task.sleep(for: .seconds(2))
-        }
+        if available != nil { setSkippedVersion(nil) }
     }
 
     func skip() {
