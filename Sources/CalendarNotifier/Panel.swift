@@ -126,23 +126,38 @@ struct Panel: View {
         let icons = shownWarningIcons
         return HStack(spacing: 6) {
             if icons.hasNotificationsOff {
-                roundIcon("Notifications Are Off", action: notifications.explainOff) { Image(systemName: "bell.slash.fill") }
+                warningIcon("Notifications Are Off", color: .mutedRed, action: notifications.explainOff) {
+                    Image(systemName: "bell.slash.fill").font(.system(size: 10, weight: .bold))
+                }
+                .glassEffect(.regular.tint(.red.opacity(0.15)), in: .circle)
             }
             if icons.hasRestriction || icons.recheckStatus != nil {
-                // On top of each other, so that one fades into the other in place.
+                // On the same glass, so that one fades into the other in place.
                 ZStack {
                     if let status = icons.recheckStatus {
                         recheckProgress(status)
                     } else {
-                        roundIcon("Check GitHub Status Again", isWarning: true, action: recheckGitHub) {
+                        warningIcon(
+                            "Check GitHub Status Again", color: .mutedYellow(in: colorScheme), action: recheckGitHub
+                        ) {
                             Image(nsImage: Self.gitHubIcon).resizable().frame(width: 12, height: 12)
                         }
                     }
                 }
+                .glassEffect(.regular.tint(icons.recheckStatus == nil ? .yellowTint(in: colorScheme) : nil), in: .circle)
             }
         }
         // Taller than the title otherwise, which would make the header grow.
         .padding(.vertical, -2)
+    }
+
+    private func warningIcon(
+        _ label: String, color: Color, action: @escaping () -> Void, @ViewBuilder icon: () -> some View
+    ) -> some View {
+        Button(action: action) { icon().foregroundStyle(color).frame(width: 20, height: 20) }
+            .buttonStyle(HoverButtonStyle(shape: AnyShape(.circle)))
+            .help(label)
+            .accessibilityLabel(label)
     }
 
     private func checkProgress(_ status: Updates.CheckStatus) -> some View {
@@ -641,37 +656,31 @@ struct Panel: View {
     private func recheckProgress(_ status: GitHub.RecheckStatus) -> some View {
         let isDone = status == .worked
         return spinnerOrCheckmark(isDone: isDone)
+            // Leaves some glass around it, like in the larger pill of the update check.
+            .scaleEffect(0.75)
             .frame(width: 20, height: 20)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(isDone ? "GitHub Status Checked" : "Checking GitHub Status")
     }
 
     private func accountIcon(_ symbol: String, _ label: String, isShown: Bool, action: @escaping () -> Void) -> some View {
-        roundIcon(label, action: action) {
+        Button(action: action) {
             Image(systemName: symbol)
+                .font(.system(size: 10, weight: .bold))
                 // The arrowhead sticks out at the top and pushes the ring below the middle.
                 .offset(y: symbol == "arrow.clockwise" ? -1 : 0)
+                .foregroundStyle(Color.mutedRed)
+                .frame(width: 20, height: 20)
+                .background(.red.opacity(0.15), in: .circle)
         }
+        .buttonStyle(HoverButtonStyle(shape: AnyShape(.circle)))
+        .help(label)
         .padding(.horizontal, 5)
         .scaleEffect(isShown ? 1 : 0.5)
         .opacity(isShown ? 1 : 0)
         .disabled(!isShown)
         .allowsHitTesting(isShown)
         .accessibilityHidden(!isShown)
-    }
-
-    private func roundIcon(
-        _ label: String, isWarning: Bool = false, action: @escaping () -> Void, @ViewBuilder icon: () -> some View
-    ) -> some View {
-        Button(action: action) {
-            icon()
-                .font(.system(size: 10, weight: .bold))
-                .foregroundStyle(isWarning ? .mutedYellow(in: colorScheme) : Color.mutedRed)
-                .frame(width: 20, height: 20)
-                .background(isWarning ? .yellowTint(in: colorScheme) : Color.red.opacity(0.15), in: .circle)
-        }
-        .buttonStyle(HoverButtonStyle(shape: AnyShape(.circle)))
-        .help(label)
         .accessibilityLabel(label)
     }
 
