@@ -43,21 +43,11 @@ struct EventCard: View {
     let calendarApp: CalendarApp
     let open: () -> Void
     let join: (URL) -> Void
-    @Environment(\.interfaceStyle) private var style
 
     var body: some View {
-        let tint = event.isHappening(at: now) ? color.opacity(0.15) : nil
-        if style == .grouped {
-            card(shape: AnyShape(.rect)).background(tint ?? .clear)
-        } else {
-            let shape = RoundedRectangle(cornerRadius: style == .plain ? 10 : 16)
-            card(shape: AnyShape(shape)).surface(shape, tint: tint, isInteractive: true, isCard: true)
-        }
-    }
-
-    private func card(shape: AnyShape) -> some View {
+        let isHappening = event.isHappening(at: now)
         let joinURL = event.event.joinURL
-        return Button(action: open) {
+        Button(action: open) {
             HStack(spacing: 10) {
                 Capsule().fill(color).frame(width: 4, height: 30)
                 VStack(alignment: .leading, spacing: 1) {
@@ -70,22 +60,24 @@ struct EventCard: View {
             }
             .padding(Self.padding)
         }
-        .buttonStyle(HoverButtonStyle(shape: shape))
+        .buttonStyle(HoverButtonStyle(shape: AnyShape(.rect(cornerRadius: 16))))
         .help("Open in \(calendarApp.label)")
         .accessibilityHint("Opens in \(calendarApp.label)")
         .overlay(alignment: .trailing) {
             if let joinURL {
-                // The card's highlight shows through the gray button, so the button's own has to be stronger to be seen.
                 Button { join(joinURL) } label: { joinLabel }
-                    .buttonStyle(HoverButtonStyle(shape: AnyShape(.capsule), hoverOpacity: event.isJoinable(at: now) ? 0.09 : 0.18))
+                    .buttonStyle(HoverButtonStyle(shape: AnyShape(.capsule)))
+                    .glassEffect(.regular.interactive(), in: .capsule)
                     .help("Join Video Call")
                     .accessibilityLabel("Join \(event.title)")
                     .padding(.trailing, Self.padding)
             }
         }
+        .background(
+            isHappening ? AnyShapeStyle(color.opacity(0.15)) : AnyShapeStyle(.quinary), in: .rect(cornerRadius: 16))
     }
 
-    static let padding: CGFloat = 10
+    private static let padding: CGFloat = 10
 
     private var color: Color { Color(calendarOf: event) }
 
@@ -95,16 +87,13 @@ struct EventCard: View {
         if event.isJoinable(at: now) {
             Text("Join")
                 .fontWeight(.medium)
-                .foregroundStyle(event.color.map(Color.isPale(hex:)) == true ? .black : .white)
                 .padding(.horizontal, 12)
                 .frame(height: 26)
-                .background(color, in: .capsule)
         } else {
             Image(systemName: "video.fill")
                 .font(.system(size: 11))
                 .foregroundStyle(.secondary)
                 .frame(width: 34, height: 26)
-                .background(.quaternary, in: .capsule)
         }
     }
 }
@@ -127,7 +116,7 @@ struct AllDayChip: View {
         .help("Open in \(calendarApp.label)")
         .accessibilityLabel("\(event.title), all day")
         .accessibilityHint("Opens in \(calendarApp.label)")
-        .surface(.capsule, isInteractive: true)
+        .background(.quinary, in: .capsule)
     }
 }
 
@@ -162,10 +151,4 @@ struct FlowLayout: Layout {
 
 private extension Color {
     init(calendarOf event: UpcomingEvent) { self = event.color.flatMap(Color.init(hex:)) ?? .accentColor }
-
-    /// White text would be hard to read on it.
-    static func isPale(hex: String) -> Bool {
-        guard let color = Color(hex: hex)?.resolve(in: EnvironmentValues()) else { return false }
-        return 0.2126 * color.linearRed + 0.7152 * color.linearGreen + 0.0722 * color.linearBlue > 0.37
-    }
 }
