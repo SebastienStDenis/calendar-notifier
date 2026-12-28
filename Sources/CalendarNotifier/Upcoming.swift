@@ -73,8 +73,7 @@ struct EventCard: View {
                     .padding(.trailing, Self.padding)
             }
         }
-        .background(
-            isHappening ? AnyShapeStyle(color.opacity(0.15)) : AnyShapeStyle(.quinary), in: .rect(cornerRadius: 16))
+        .flatCard(.rect(cornerRadius: 16), tint: isHappening ? color : nil)
     }
 
     private static let padding: CGFloat = 10
@@ -116,7 +115,7 @@ struct AllDayChip: View {
         .help("Open in \(calendarApp.label)")
         .accessibilityLabel("\(event.title), all day")
         .accessibilityHint("Opens in \(calendarApp.label)")
-        .background(.quinary, in: .capsule)
+        .flatCard(.capsule)
     }
 }
 
