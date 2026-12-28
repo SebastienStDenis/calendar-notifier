@@ -23,17 +23,13 @@ extension View {
 enum WarningDot {
     case red, yellow
 
+    /// Apple's yellow hardly shows on light glass, and Apple's red looks too bright beside a darker yellow. Both are the same
+    /// in light and dark mode, because the menu bar can be dark while the menu is light.
     var color: NSColor {
         switch self {
-        case .red: .systemRed
-        case .yellow: Self.visibleYellow
+        case .red: NSColor(srgbRed: 0.9, green: 0.235, blue: 0.22, alpha: 1)
+        case .yellow: NSColor(srgbRed: 0.94, green: 0.66, blue: 0, alpha: 1)
         }
-    }
-
-    /// Apple's yellow hardly shows on light glass.
-    private static let visibleYellow = NSColor(name: nil) { appearance in
-        appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
-            ? .systemYellow : NSColor(srgbRed: 0.94, green: 0.66, blue: 0, alpha: 1)
     }
 }
 
