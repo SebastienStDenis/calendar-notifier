@@ -213,17 +213,17 @@ struct Panel: View {
             }
             .padding(.leading, 8)
             // Leaves room for the close button, which sits on top so that the highlight fills the whole pill.
-            .padding(.trailing, status == nil ? 32 : 10)
+            .padding(.trailing, status == nil ? 26 : 10)
             .frame(height: 28)
         }
         .buttonStyle(HoverButtonStyle(shape: AnyShape(.capsule), highlightsOnHover: !isHoveringSkip.wrappedValue))
         .disabled(status != nil)
         .overlay(alignment: .trailing) {
             if status == nil {
-                closeButton("Skip This Update") { animate { updates.skip() } }
+                closeButton("Skip This Update", size: 20) { animate { updates.skip() } }
                     .onHover { isHoveringSkip.wrappedValue = $0 }
                     .onDisappear { isHoveringSkip.wrappedValue = false }
-                    .padding(.trailing, 2)
+                    .padding(.trailing, 4)
             }
         }
     }
@@ -432,9 +432,9 @@ struct Panel: View {
         }
     }
 
-    private func closeButton(_ label: String, action: @escaping () -> Void) -> some View {
+    private func closeButton(_ label: String, size: CGFloat = 24, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Image(systemName: "xmark").font(.system(size: 11, weight: .semibold)).frame(width: 24, height: 24)
+            Image(systemName: "xmark").font(.system(size: 11, weight: .semibold)).frame(width: size, height: size)
         }
         .buttonStyle(HoverButtonStyle(shape: AnyShape(.circle)))
         .help(label)

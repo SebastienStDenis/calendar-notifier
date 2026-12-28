@@ -28,7 +28,8 @@ import Testing
         let full = width(of: panel.header(state).fixedSize(), offered: 1000)
         // The title and both icons alone take more than this, so the header was really measured.
         #expect(full > 150)
-        #expect(full <= Panel.width - 2 * Panel.margin)
+        // The highlight of the title sticks out by 8 points, and must not touch what is beside it.
+        #expect(full + 10 <= Panel.width - 2 * Panel.margin)
         // Text that can wrap would get narrower.
         #expect(abs(width(of: panel.header(state), offered: 1) - full) < 1)
     }

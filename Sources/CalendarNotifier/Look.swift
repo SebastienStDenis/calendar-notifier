@@ -30,11 +30,9 @@ enum WarningDot {
         }
     }
 
-    /// Apple's yellow hardly shows on light glass.
-    private static let visibleYellow = NSColor(name: nil) { appearance in
-        appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
-            ? .systemYellow : NSColor(srgbRed: 0.94, green: 0.66, blue: 0, alpha: 1)
-    }
+    /// Apple's yellow hardly shows on light glass. This one is the same in light and dark mode, because the menu bar can
+    /// be dark while the menu is light.
+    private static let visibleYellow = NSColor(srgbRed: 0.94, green: 0.66, blue: 0, alpha: 1)
 }
 
 private struct DottedIcon: ViewModifier {
