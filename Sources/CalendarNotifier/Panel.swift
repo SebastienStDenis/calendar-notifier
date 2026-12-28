@@ -36,6 +36,8 @@ struct Panel: View {
             .fixedSize(horizontal: false, vertical: true)
         }
         .frame(width: Self.width)
+        .panelBackground()
+        .environment(\.interfaceStyle, settings.interfaceStyle)
         .task {
             settings.refreshOpensAtLogin()
             await notifications.refreshPermission()
@@ -122,7 +124,7 @@ struct Panel: View {
     private func updatePill(_ status: Updates.InstallStatus?) -> some View {
         updateButton(status)
             .clipShape(.capsule)
-            .glassEffect(in: .capsule)
+            .surface(.capsule)
             .padding(.vertical, -6)
             // The round button beside it sticks out of its frame by this much.
             .padding(.trailing, 6)
@@ -143,7 +145,7 @@ struct Panel: View {
                 warningIcon("Notifications Are Off", color: .mutedRed, action: notifications.explainOff) {
                     Image(systemName: "bell.slash.fill").font(.system(size: 10, weight: .bold))
                 }
-                .glassEffect(.regular.tint(.red.opacity(0.15)), in: .circle)
+                .surface(.circle, tint: .red.opacity(0.15))
             }
             if icons.hasRestriction || icons.recheckStatus != nil {
                 // On the same glass, so that one fades into the other in place.
@@ -158,7 +160,7 @@ struct Panel: View {
                         }
                     }
                 }
-                .glassEffect(.regular.tint(icons.recheckStatus == nil ? .yellowTint(in: colorScheme) : nil), in: .circle)
+                .surface(.circle, tint: icons.recheckStatus == nil ? .yellowTint(in: colorScheme) : nil)
             }
         }
         // Taller than the title otherwise, which would make the header grow.
@@ -232,7 +234,7 @@ struct Panel: View {
                 .frame(width: 28, height: 28)
         }
         .buttonStyle(HoverButtonStyle(shape: AnyShape(.circle)))
-        .glassEffect(in: .circle)
+        .surface(.circle)
         .padding(-6)
         .accessibilityLabel("Done")
     }
@@ -248,6 +250,10 @@ struct Panel: View {
             }
             Picker("Open Events In", selection: Binding(get: { settings.calendarApp }, set: { settings.calendarApp = $0 })) {
                 ForEach(CalendarApp.allCases, id: \.self) { Text($0.label) }
+            }
+            .pickerStyle(.menu)
+            Picker("Style", selection: Binding(get: { settings.interfaceStyle }, set: { settings.interfaceStyle = $0 })) {
+                ForEach(InterfaceStyle.allCases, id: \.self) { Text($0.label) }
             }
             .pickerStyle(.menu)
             Menu("Menu Bar") {
@@ -347,14 +353,15 @@ struct Panel: View {
         if !agenda.more.isEmpty { moreEvents(agenda) }
     }
 
+    @ViewBuilder
     private func eventCards(_ events: [UpcomingEvent], now: Date) -> some View {
-        GlassEffectContainer(spacing: 0) {
-            VStack(spacing: 8) {
-                ForEach(events) { event in
-                    EventCard(
-                        event: event, now: now, calendarApp: settings.calendarApp, open: { open(event) }, join: join)
-                }
-            }
+        let cards = ForEach(events) { event in
+            EventCard(event: event, now: now, calendarApp: settings.calendarApp, open: { open(event) }, join: join)
+        }
+        switch settings.interfaceStyle {
+        case .grouped: GroupedRows(dividerInset: 24) { cards }
+        case .plain: VStack(spacing: 0) { cards }.padding(.horizontal, -EventCard.padding)
+        default: GlassEffectContainer(spacing: 0) { VStack(spacing: 8) { cards } }
         }
     }
 
@@ -371,7 +378,7 @@ struct Panel: View {
                     .frame(height: 24)
             }
             .buttonStyle(HoverButtonStyle(shape: AnyShape(.capsule)))
-            .glassEffect(.regular.interactive(), in: .capsule)
+            .surface(.capsule, isInteractive: true)
             .frame(maxWidth: .infinity)
         }
     }
@@ -394,7 +401,7 @@ struct Panel: View {
         .padding(.leading, 12)
         .padding(.trailing, 4)
         .frame(height: 32)
-        .glassEffect(in: .capsule)
+        .surface(.capsule)
     }
 
     private var outOfOfficeRow: some View {
@@ -408,7 +415,7 @@ struct Panel: View {
                     .frame(height: 32)
             }
             .buttonStyle(HoverButtonStyle(shape: AnyShape(.capsule)))
-            .glassEffect(.regular.interactive(), in: .capsule)
+            .surface(.capsule, isInteractive: true)
             .disabled(!gitHub.canSetBusy)
             .accessibilityLabel("Set GitHub Busy")
         }
@@ -520,7 +527,7 @@ struct Panel: View {
         }
         .padding(.leading, 12)
         .padding([.trailing, .vertical], 4)
-        .glassEffect(.regular.tint(tint), in: .rect(cornerRadius: 16))
+        .surface(.rect(cornerRadius: 16), tint: tint, isCard: true)
     }
 
     private func signInCard(_ code: String) -> some View {
@@ -567,10 +574,15 @@ struct Panel: View {
     }
 
     private func card(@ViewBuilder content: () -> some View) -> some View {
-        VStack(alignment: .leading, spacing: 0, content: content)
+        let style = settings.interfaceStyle
+        let shape = RoundedRectangle(cornerRadius: style == .grouped ? groupCornerRadius : 16)
+        return VStack(alignment: .leading, spacing: 0, content: content)
             .padding(6)
-            .clipShape(.rect(cornerRadius: 16))
-            .glassEffect(in: .rect(cornerRadius: 16))
+            .clipShape(shape)
+            .surface(shape, isCard: true)
+            // Without a card, its text lines up with the rest.
+            .padding(.horizontal, style == .plain ? -12 : 0)
+            .padding(.vertical, style == .plain ? -6 : 0)
     }
 
     private func googleAccount(_ account: AccountState) -> some View {
@@ -709,13 +721,21 @@ struct Panel: View {
         withAnimation(reduceMotion ? nil : .smooth(duration: 0.3), change)
     }
 
+    @ViewBuilder
     private var types: some View {
-        GlassEffectContainer(spacing: 0) {
-            // Round corners make the gap between columns look wider than the one between rows.
-            LazyVGrid(columns: [GridItem(spacing: 8), GridItem()], spacing: 9) {
-                ForEach(NotificationType.allCases, id: \.self) { type in
-                    TypeTile(type: type, isOn: settings.enabledTypes.contains(type)) { settings.toggle(type) }
-                }
+        let tiles = ForEach(NotificationType.allCases, id: \.self) { type in
+            TypeTile(type: type, isOn: settings.enabledTypes.contains(type)) { settings.toggle(type) }
+        }
+        switch settings.interfaceStyle {
+        case .grouped: GroupedRows(dividerInset: 42) { tiles }
+        case .plain:
+            LazyVGrid(columns: [GridItem(spacing: 0), GridItem()], spacing: 0) { tiles }
+                .padding(.horizontal, -TypeTile.padding)
+                .padding(.vertical, -4)
+        default:
+            GlassEffectContainer(spacing: 0) {
+                // Round corners make the gap between columns look wider than the one between rows.
+                LazyVGrid(columns: [GridItem(spacing: 8), GridItem()], spacing: 9) { tiles }
             }
         }
     }
@@ -947,9 +967,44 @@ private struct TypeTile: View {
     let type: NotificationType
     let isOn: Bool
     let toggle: () -> Void
+    @Environment(\.interfaceStyle) private var style
     @Environment(\.isEnabled) private var isEnabled
 
+    static let padding: CGFloat = 10
+
     var body: some View {
+        if style == .grouped { row } else { tile }
+    }
+
+    private var row: some View {
+        Button(action: toggle) {
+            HStack(spacing: 10) {
+                Image(systemName: symbol)
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .frame(width: 22, height: 22)
+                    .background(color.gradient, in: .rect(cornerRadius: 6))
+                Text(type.label)
+                Spacer(minLength: 0)
+                // Only shows the state. The whole row is the button.
+                Toggle("", isOn: .constant(isOn))
+                    .labelsHidden()
+                    .toggleStyle(.switch)
+                    .controlSize(.mini)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
+            .padding(.horizontal, Self.padding)
+            .frame(height: 36)
+            .saturation(isEnabled ? 1 : 0)
+            .opacity(isEnabled ? 1 : 0.4)
+        }
+        .buttonStyle(HoverButtonStyle(shape: AnyShape(.rect)))
+        .accessibilityValue(isOn ? "Enabled" : "Disabled")
+        .animation(.smooth(duration: 0.2), value: isOn)
+    }
+
+    private var tile: some View {
         Button(action: toggle) {
             HStack(spacing: 9) {
                 Image(systemName: symbol)
@@ -963,12 +1018,12 @@ private struct TypeTile: View {
                 }
                 Spacer(minLength: 0)
             }
-            .padding(10)
+            .padding(Self.padding)
             .saturation(isEnabled ? 1 : 0)
             .opacity(isEnabled ? 1 : 0.4)
         }
         .buttonStyle(HoverButtonStyle(shape: AnyShape(.rect(cornerRadius: 16))))
-        .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 16))
+        .surface(.rect(cornerRadius: 16), isInteractive: true, isCard: true)
         .animation(.smooth(duration: 0.2), value: isOn)
     }
 
@@ -979,6 +1034,36 @@ private struct TypeTile: View {
         case .cancelled: "xmark"
         case .replies: "arrowshape.turn.up.left.fill"
         }
+    }
+
+    private var color: Color {
+        switch type {
+        case .added: .green
+        case .changed: .blue
+        case .cancelled: .red
+        case .replies: .purple
+        }
+    }
+}
+
+private let groupCornerRadius: CGFloat = 12
+
+/// Rows on one card with lines between them, like in System Settings.
+private struct GroupedRows<Rows: View>: View {
+    let dividerInset: CGFloat
+    @ViewBuilder let rows: Rows
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Group(subviews: rows) { rows in
+                ForEach(rows) { row in
+                    if row.id != rows.first?.id { Divider().padding(.leading, dividerInset).padding(.trailing, 10) }
+                    row
+                }
+            }
+        }
+        .clipShape(.rect(cornerRadius: groupCornerRadius))
+        .surface(.rect(cornerRadius: groupCornerRadius), isCard: true)
     }
 }
 

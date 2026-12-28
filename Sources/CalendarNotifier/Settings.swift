@@ -12,6 +12,10 @@ final class Settings {
         didSet { UserDefaults.standard.set(calendarApp.rawValue, forKey: "calendarApp") }
     }
 
+    var interfaceStyle = UserDefaults.standard.string(forKey: "interfaceStyle").flatMap(InterfaceStyle.init) ?? .glass {
+        didSet { UserDefaults.standard.set(interfaceStyle.rawValue, forKey: "interfaceStyle") }
+    }
+
     // What the menu bar shows next to the icon.
     var showsEvent = isOn("showsEvent") { didSet { UserDefaults.standard.set(showsEvent, forKey: "showsEvent") } }
     var showsEventName = isOn("showsEventName") {
