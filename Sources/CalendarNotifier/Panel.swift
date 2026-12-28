@@ -66,12 +66,17 @@ struct Panel: View {
     func header(_ state: HeaderState) -> some View {
         HStack {
             title(state.announcement).fixedSize()
-            Spacer()
+            // The stack's own spacing is enough of a gap, and the header has no room for more.
+            Spacer(minLength: 0)
             HStack(spacing: 0) {
-                if state.showsUpdatePill { updatePill(state.installStatus) }
+                if state.showsUpdatePill {
+                    updatePill(state.installStatus).padding(.trailing, state.warningIcons == WarningIcons() ? 0 : 6)
+                }
                 warningIcons(state.warningIcons)
             }
             .fixedSize()
+            // Together with the stack's own spacing, the same gap as between the warning icons.
+            .padding(.trailing, -2)
             // The app's usual animation does most of its change in the first moments, which makes a fade look like a jump.
             .animation(reduceMotion ? nil : .easeInOut(duration: 0.35), value: state)
             if isManagingAccounts.wrappedValue { doneButton } else { settingsMenu }
@@ -124,8 +129,6 @@ struct Panel: View {
             .clipShape(.capsule)
             .glassEffect(in: .capsule)
             .padding(.vertical, -6)
-            // The round button beside it sticks out of its frame by this much.
-            .padding(.trailing, 6)
     }
 
     private var shownWarningIcons: WarningIcons {
@@ -141,7 +144,7 @@ struct Panel: View {
         HStack(spacing: 6) {
             if icons.hasNotificationsOff {
                 warningIcon("Notifications Are Off", dot: Self.redDot, action: notifications.explainOff) {
-                    Image(systemName: "bell.slash.fill").font(.system(size: 10, weight: .bold))
+                    Image(systemName: "bell.slash.fill").font(.system(size: 13, weight: .semibold))
                 }
                 .glassEffect(in: .circle)
             }
@@ -152,7 +155,7 @@ struct Panel: View {
                         recheckProgress(status)
                     } else {
                         warningIcon("Check GitHub Status Again", dot: Self.yellowDot, action: recheckGitHub) {
-                            Image(nsImage: Self.gitHubIcon).resizable().frame(width: 12, height: 12)
+                            Image(nsImage: Self.gitHubIcon)
                         }
                     }
                 }
@@ -160,7 +163,7 @@ struct Panel: View {
             }
         }
         // Taller than the title otherwise, which would make the header grow.
-        .padding(.vertical, -2)
+        .padding(.vertical, -6)
     }
 
     private func warningIcon(
@@ -168,10 +171,9 @@ struct Panel: View {
     ) -> some View {
         Button(action: action) {
             icon()
-                .foregroundStyle(.secondary)
-                .frame(width: 12, height: 12)
-                .overlay(alignment: .bottomTrailing) { Image(nsImage: dot).offset(x: 1, y: 1) }
-                .frame(width: 20, height: 20)
+                .frame(width: 16, height: 16)
+                .overlay(alignment: .bottomTrailing) { Image(nsImage: dot) }
+                .frame(width: 28, height: 28)
         }
         .buttonStyle(HoverButtonStyle(shape: AnyShape(.circle)))
         .help(label)
@@ -231,13 +233,13 @@ struct Panel: View {
     private var doneButton: some View {
         Button { animate { isManagingAccounts.wrappedValue = false } } label: {
             Checkmark()
-                .stroke(style: StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round))
-                .frame(width: 10, height: 6.875)
-                .frame(width: 20, height: 20)
+                .stroke(style: StrokeStyle(lineWidth: 1.75, lineCap: .round, lineJoin: .round))
+                .frame(width: 12, height: 8.25)
+                .frame(width: 28, height: 28)
         }
         .buttonStyle(HoverButtonStyle(shape: AnyShape(.circle)))
         .glassEffect(in: .circle)
-        .padding(.vertical, -2)
+        .padding(.vertical, -6)
         .accessibilityLabel("Done")
     }
 
@@ -276,15 +278,15 @@ struct Panel: View {
             Button("Quit Calendar Notifier") { NSApplication.shared.terminate(nil) }
         } label: {
             Image(systemName: "gearshape")
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(.secondary)
-                .frame(width: 20, height: 20)
+                .font(.title3)
+                .foregroundStyle(.primary)
+                .frame(width: 28, height: 28)
         }
         .menuIndicator(.hidden)
         .buttonStyle(HoverButtonStyle(shape: AnyShape(.circle)))
         .fixedSize()
         .glassEffect(in: .circle)
-        .padding(.vertical, -2)
+        .padding(.vertical, -6)
         .accessibilityLabel("Settings")
     }
 
@@ -374,7 +376,7 @@ struct Panel: View {
                     .frame(height: 24)
             }
             .buttonStyle(HoverButtonStyle(shape: AnyShape(.capsule)))
-            .background(.quinary, in: .capsule)
+            .flatCard(.capsule)
             .frame(maxWidth: .infinity)
         }
     }
@@ -397,7 +399,7 @@ struct Panel: View {
         .padding(.leading, 12)
         .padding(.trailing, 4)
         .frame(height: 32)
-        .background(.quinary, in: .capsule)
+        .flatCard(.capsule)
     }
 
     private var outOfOfficeRow: some View {
@@ -411,7 +413,7 @@ struct Panel: View {
                     .frame(height: 32)
             }
             .buttonStyle(HoverButtonStyle(shape: AnyShape(.capsule)))
-            .background(.quinary, in: .capsule)
+            .flatCard(.capsule)
             .disabled(!gitHub.canSetBusy)
             .accessibilityLabel("Set GitHub Busy")
         }
@@ -575,8 +577,8 @@ struct Panel: View {
     private func card(@ViewBuilder content: () -> some View) -> some View {
         VStack(alignment: .leading, spacing: 0, content: content)
             .padding(6)
-            .background(.quinary)
             .clipShape(.rect(cornerRadius: 16))
+            .flatCard(.rect(cornerRadius: 16))
     }
 
     private func googleAccount(_ account: AccountState) -> some View {
@@ -664,9 +666,7 @@ struct Panel: View {
     private func recheckProgress(_ status: GitHub.RecheckStatus) -> some View {
         let isDone = status == .worked
         return spinnerOrCheckmark(isDone: isDone)
-            // Leaves some glass around it, like in the larger pill of the update check.
-            .scaleEffect(0.75)
-            .frame(width: 20, height: 20)
+            .frame(width: 28, height: 28)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(isDone ? "GitHub Status Checked" : "Checking GitHub Status")
     }
@@ -977,7 +977,7 @@ private struct TypeTile: View {
             .opacity(isEnabled ? 1 : 0.4)
         }
         .buttonStyle(HoverButtonStyle(shape: AnyShape(.rect(cornerRadius: 16))))
-        .background(.quinary, in: .rect(cornerRadius: 16))
+        .flatCard(.rect(cornerRadius: 16))
         .animation(.smooth(duration: 0.2), value: isOn)
     }
 
@@ -1070,6 +1070,25 @@ struct HoverButtonStyle: ButtonStyle {
         HoverLabel(
             configuration: configuration, shape: shape, highlight: highlight, highlightsOnHover: highlightsOnHover)
     }
+}
+
+private struct FlatCard<S: Shape>: ViewModifier {
+    let shape: S
+    let tint: Color?
+    @Environment(\.colorScheme) private var colorScheme
+
+    func body(content: Content) -> some View {
+        // The same fill or tint hardly stands out from the window in dark mode.
+        let isDark = colorScheme == .dark
+        content.background(
+            tint.map { AnyShapeStyle($0.opacity(isDark ? 0.25 : 0.15)) }
+                ?? (isDark ? AnyShapeStyle(.tertiary) : AnyShapeStyle(.quinary)),
+            in: shape)
+    }
+}
+
+extension View {
+    func flatCard(_ shape: some Shape, tint: Color? = nil) -> some View { modifier(FlatCard(shape: shape, tint: tint)) }
 }
 
 private struct HoverLabel: View {
