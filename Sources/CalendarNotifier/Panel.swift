@@ -678,7 +678,7 @@ struct Panel: View {
                 .font(.system(size: 10, weight: .bold))
                 // The arrowhead sticks out at the top and pushes the ring below the middle.
                 .offset(y: symbol == "arrow.clockwise" ? -1 : 0)
-                .foregroundStyle(dot == nil ? AnyShapeStyle(Color.mutedRed) : AnyShapeStyle(.secondary))
+                .foregroundStyle(dot == nil ? AnyShapeStyle(Color.mutedRed) : AnyShapeStyle(.primary))
                 .frame(width: 12, height: 12)
                 .overlay(alignment: .bottomTrailing) { if let dot { Image(nsImage: dot).offset(x: 1, y: 1) } }
                 .frame(width: 20, height: 20)
