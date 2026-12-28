@@ -36,8 +36,6 @@ struct Panel: View {
             .fixedSize(horizontal: false, vertical: true)
         }
         .frame(width: Self.width)
-        .panelBackground()
-        .environment(\.interfaceStyle, settings.interfaceStyle)
         .task {
             settings.refreshOpensAtLogin()
             await notifications.refreshPermission()
@@ -124,7 +122,7 @@ struct Panel: View {
     private func updatePill(_ status: Updates.InstallStatus?) -> some View {
         updateButton(status)
             .clipShape(.capsule)
-            .surface(.capsule)
+            .glassEffect(in: .capsule)
             .padding(.vertical, -6)
             // The round button beside it sticks out of its frame by this much.
             .padding(.trailing, 6)
@@ -142,10 +140,10 @@ struct Panel: View {
     private func warningIcons(_ icons: WarningIcons) -> some View {
         HStack(spacing: 6) {
             if icons.hasNotificationsOff {
-                warningIcon("Notifications Are Off", color: .mutedRed, action: notifications.explainOff) {
+                warningIcon("Notifications Are Off", dot: Self.redDot, action: notifications.explainOff) {
                     Image(systemName: "bell.slash.fill").font(.system(size: 10, weight: .bold))
                 }
-                .surface(.circle, tint: .red.opacity(0.15))
+                .glassEffect(in: .circle)
             }
             if icons.hasRestriction || icons.recheckStatus != nil {
                 // On the same glass, so that one fades into the other in place.
@@ -153,14 +151,12 @@ struct Panel: View {
                     if let status = icons.recheckStatus {
                         recheckProgress(status)
                     } else {
-                        warningIcon(
-                            "Check GitHub Status Again", color: .mutedYellow(in: colorScheme), action: recheckGitHub
-                        ) {
+                        warningIcon("Check GitHub Status Again", dot: Self.yellowDot, action: recheckGitHub) {
                             Image(nsImage: Self.gitHubIcon).resizable().frame(width: 12, height: 12)
                         }
                     }
                 }
-                .surface(.circle, tint: icons.recheckStatus == nil ? .yellowTint(in: colorScheme) : nil)
+                .glassEffect(in: .circle)
             }
         }
         // Taller than the title otherwise, which would make the header grow.
@@ -168,12 +164,18 @@ struct Panel: View {
     }
 
     private func warningIcon(
-        _ label: String, color: Color, action: @escaping () -> Void, @ViewBuilder icon: () -> some View
+        _ label: String, dot: NSImage, action: @escaping () -> Void, @ViewBuilder icon: () -> some View
     ) -> some View {
-        Button(action: action) { icon().foregroundStyle(color).frame(width: 20, height: 20) }
-            .buttonStyle(HoverButtonStyle(shape: AnyShape(.circle)))
-            .help(label)
-            .accessibilityLabel(label)
+        Button(action: action) {
+            icon()
+                .foregroundStyle(.secondary)
+                .frame(width: 12, height: 12)
+                .overlay(alignment: .bottomTrailing) { Image(nsImage: dot).offset(x: 1, y: 1) }
+                .frame(width: 20, height: 20)
+        }
+        .buttonStyle(HoverButtonStyle(shape: AnyShape(.circle)))
+        .help(label)
+        .accessibilityLabel(label)
     }
 
     private func spinnerOrCheckmark(isDone: Bool) -> some View {
@@ -199,7 +201,7 @@ struct Panel: View {
                         Image(nsImage: Self.updateIcon)
                             .overlay(alignment: .bottomTrailing) {
                                 // The same dot as on the menu bar icon, to show that the update is the reason for it.
-                                if updates.isUnseen { Image(nsImage: Self.updateDot) }
+                                if updates.isUnseen { Image(nsImage: Self.redDot) }
                             }
                     } else {
                         ProgressView().controlSize(.small)
@@ -229,13 +231,13 @@ struct Panel: View {
     private var doneButton: some View {
         Button { animate { isManagingAccounts.wrappedValue = false } } label: {
             Checkmark()
-                .stroke(style: StrokeStyle(lineWidth: 1.75, lineCap: .round, lineJoin: .round))
-                .frame(width: 12, height: 8.25)
-                .frame(width: 28, height: 28)
+                .stroke(style: StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round))
+                .frame(width: 10, height: 6.875)
+                .frame(width: 20, height: 20)
         }
         .buttonStyle(HoverButtonStyle(shape: AnyShape(.circle)))
-        .surface(.circle)
-        .padding(-6)
+        .glassEffect(in: .circle)
+        .padding(.vertical, -2)
         .accessibilityLabel("Done")
     }
 
@@ -250,10 +252,6 @@ struct Panel: View {
             }
             Picker("Open Events In", selection: Binding(get: { settings.calendarApp }, set: { settings.calendarApp = $0 })) {
                 ForEach(CalendarApp.allCases, id: \.self) { Text($0.label) }
-            }
-            .pickerStyle(.menu)
-            Picker("Style", selection: Binding(get: { settings.interfaceStyle }, set: { settings.interfaceStyle = $0 })) {
-                ForEach(InterfaceStyle.allCases, id: \.self) { Text($0.label) }
             }
             .pickerStyle(.menu)
             Menu("Menu Bar") {
@@ -277,12 +275,16 @@ struct Panel: View {
             Divider()
             Button("Quit Calendar Notifier") { NSApplication.shared.terminate(nil) }
         } label: {
-            Image(systemName: "gearshape").font(.title3).foregroundStyle(.secondary).frame(width: 28, height: 28)
+            Image(systemName: "gearshape")
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(.secondary)
+                .frame(width: 20, height: 20)
         }
         .menuIndicator(.hidden)
         .buttonStyle(HoverButtonStyle(shape: AnyShape(.circle)))
         .fixedSize()
-        .padding(-6)
+        .glassEffect(in: .circle)
+        .padding(.vertical, -2)
         .accessibilityLabel("Settings")
     }
 
@@ -340,10 +342,8 @@ struct Panel: View {
     }
 
     private func allDayChips(_ events: [UpcomingEvent]) -> some View {
-        GlassEffectContainer(spacing: 0) {
-            FlowLayout(spacing: 6) {
-                ForEach(events) { event in AllDayChip(event: event, calendarApp: settings.calendarApp) { open(event) } }
-            }
+        FlowLayout(spacing: 6) {
+            ForEach(events) { event in AllDayChip(event: event, calendarApp: settings.calendarApp) { open(event) } }
         }
     }
 
@@ -353,15 +353,11 @@ struct Panel: View {
         if !agenda.more.isEmpty { moreEvents(agenda) }
     }
 
-    @ViewBuilder
     private func eventCards(_ events: [UpcomingEvent], now: Date) -> some View {
-        let cards = ForEach(events) { event in
-            EventCard(event: event, now: now, calendarApp: settings.calendarApp, open: { open(event) }, join: join)
-        }
-        switch settings.interfaceStyle {
-        case .grouped: GroupedRows(dividerInset: 24) { cards }
-        case .plain: VStack(spacing: 0) { cards }.padding(.horizontal, -EventCard.padding)
-        default: GlassEffectContainer(spacing: 0) { VStack(spacing: 8) { cards } }
+        VStack(spacing: 8) {
+            ForEach(events) { event in
+                EventCard(event: event, now: now, calendarApp: settings.calendarApp, open: { open(event) }, join: join)
+            }
         }
     }
 
@@ -378,7 +374,7 @@ struct Panel: View {
                     .frame(height: 24)
             }
             .buttonStyle(HoverButtonStyle(shape: AnyShape(.capsule)))
-            .surface(.capsule, isInteractive: true)
+            .background(.quinary, in: .capsule)
             .frame(maxWidth: .infinity)
         }
     }
@@ -401,7 +397,7 @@ struct Panel: View {
         .padding(.leading, 12)
         .padding(.trailing, 4)
         .frame(height: 32)
-        .surface(.capsule)
+        .background(.quinary, in: .capsule)
     }
 
     private var outOfOfficeRow: some View {
@@ -415,7 +411,7 @@ struct Panel: View {
                     .frame(height: 32)
             }
             .buttonStyle(HoverButtonStyle(shape: AnyShape(.capsule)))
-            .surface(.capsule, isInteractive: true)
+            .background(.quinary, in: .capsule)
             .disabled(!gitHub.canSetBusy)
             .accessibilityLabel("Set GitHub Busy")
         }
@@ -450,11 +446,16 @@ struct Panel: View {
     private static let googleIcon = icon("google", size: 16, isTemplate: false)
     private static let updateIcon = icon("update", size: 14)
 
-    /// An image, because the glass behind the pill blends a shape's color with what is under it.
-    private static let updateDot = NSImage(size: NSSize(width: 5, height: 5), flipped: false) { rect in
-        NSColor.systemRed.setFill()
-        NSBezierPath(ovalIn: rect).fill()
-        return true
+    private static let redDot = dot(.systemRed)
+    private static let yellowDot = dot(.systemYellow)
+
+    /// An image, because glass blends a shape's color with what is under it.
+    private static func dot(_ color: NSColor) -> NSImage {
+        NSImage(size: NSSize(width: 5, height: 5), flipped: false) { rect in
+            color.setFill()
+            NSBezierPath(ovalIn: rect).fill()
+            return true
+        }
     }
 
     private static func icon(_ name: String, size: CGFloat, isTemplate: Bool = true) -> NSImage {
@@ -465,11 +466,9 @@ struct Panel: View {
     }
 
     private func warnings(_ rows: OptionalRows) -> some View {
-        GlassEffectContainer(spacing: 0) {
-            VStack(spacing: 8) {
-                if rows.explainsNotificationsOff { notificationsOffWarning }
-                if rows.explainsRestriction { restrictionWarning }
-            }
+        VStack(spacing: 8) {
+            if rows.explainsNotificationsOff { notificationsOffWarning }
+            if rows.explainsRestriction { restrictionWarning }
         }
     }
 
@@ -486,9 +485,9 @@ struct Panel: View {
                     .foregroundStyle(Color.mutedRed)
                     .padding(.horizontal, 10)
                     .frame(height: 24)
-                    .background(.red.opacity(0.15), in: .capsule)
             }
             .buttonStyle(HoverButtonStyle(shape: AnyShape(.capsule)))
+            .glassEffect(in: .capsule)
         }
     }
 
@@ -527,7 +526,7 @@ struct Panel: View {
         }
         .padding(.leading, 12)
         .padding([.trailing, .vertical], 4)
-        .surface(.rect(cornerRadius: 16), tint: tint, isCard: true)
+        .background(tint, in: .rect(cornerRadius: 16))
     }
 
     private func signInCard(_ code: String) -> some View {
@@ -574,15 +573,10 @@ struct Panel: View {
     }
 
     private func card(@ViewBuilder content: () -> some View) -> some View {
-        let style = settings.interfaceStyle
-        let shape = RoundedRectangle(cornerRadius: style == .grouped ? groupCornerRadius : 16)
-        return VStack(alignment: .leading, spacing: 0, content: content)
+        VStack(alignment: .leading, spacing: 0, content: content)
             .padding(6)
-            .clipShape(shape)
-            .surface(shape, isCard: true)
-            // Without a card, its text lines up with the rest.
-            .padding(.horizontal, style == .plain ? -12 : 0)
-            .padding(.vertical, style == .plain ? -6 : 0)
+            .background(.quinary)
+            .clipShape(.rect(cornerRadius: 16))
     }
 
     private func googleAccount(_ account: AccountState) -> some View {
@@ -656,7 +650,8 @@ struct Panel: View {
             .disabled(isManaging)
             .accessibilityValue(isCollapsed || isManaging ? "Collapsed" : "Expanded")
             .overlay(alignment: .trailing) {
-                accountIcon("arrow.clockwise", "Sign In Again", isShown: needsSignIn && !isManaging, action: signIn)
+                accountIcon(
+                    "arrow.clockwise", "Sign In Again", dot: Self.redDot, isShown: needsSignIn && !isManaging, action: signIn)
             }
             .overlay(alignment: .leading) {
                 accountIcon("minus", "Remove \(name)", isShown: isManaging, action: remove)
@@ -676,17 +671,21 @@ struct Panel: View {
             .accessibilityLabel(isDone ? "GitHub Status Checked" : "Checking GitHub Status")
     }
 
-    private func accountIcon(_ symbol: String, _ label: String, isShown: Bool, action: @escaping () -> Void) -> some View {
+    private func accountIcon(
+        _ symbol: String, _ label: String, dot: NSImage? = nil, isShown: Bool, action: @escaping () -> Void
+    ) -> some View {
         Button(action: action) {
             Image(systemName: symbol)
                 .font(.system(size: 10, weight: .bold))
                 // The arrowhead sticks out at the top and pushes the ring below the middle.
                 .offset(y: symbol == "arrow.clockwise" ? -1 : 0)
-                .foregroundStyle(Color.mutedRed)
+                .foregroundStyle(dot == nil ? AnyShapeStyle(Color.mutedRed) : AnyShapeStyle(.secondary))
+                .frame(width: 12, height: 12)
+                .overlay(alignment: .bottomTrailing) { if let dot { Image(nsImage: dot).offset(x: 1, y: 1) } }
                 .frame(width: 20, height: 20)
-                .background(.red.opacity(0.15), in: .circle)
         }
         .buttonStyle(HoverButtonStyle(shape: AnyShape(.circle)))
+        .glassEffect(isShown ? .regular : .identity, in: .circle)
         .help(label)
         .padding(.horizontal, 5)
         .scaleEffect(isShown ? 1 : 0.5)
@@ -721,21 +720,11 @@ struct Panel: View {
         withAnimation(reduceMotion ? nil : .smooth(duration: 0.3), change)
     }
 
-    @ViewBuilder
     private var types: some View {
-        let tiles = ForEach(NotificationType.allCases, id: \.self) { type in
-            TypeTile(type: type, isOn: settings.enabledTypes.contains(type)) { settings.toggle(type) }
-        }
-        switch settings.interfaceStyle {
-        case .grouped: GroupedRows(dividerInset: 42) { tiles }
-        case .plain:
-            LazyVGrid(columns: [GridItem(spacing: 0), GridItem()], spacing: 0) { tiles }
-                .padding(.horizontal, -TypeTile.padding)
-                .padding(.vertical, -4)
-        default:
-            GlassEffectContainer(spacing: 0) {
-                // Round corners make the gap between columns look wider than the one between rows.
-                LazyVGrid(columns: [GridItem(spacing: 8), GridItem()], spacing: 9) { tiles }
+        // Round corners make the gap between columns look wider than the one between rows.
+        LazyVGrid(columns: [GridItem(spacing: 8), GridItem()], spacing: 9) {
+            ForEach(NotificationType.allCases, id: \.self) { type in
+                TypeTile(type: type, isOn: settings.enabledTypes.contains(type)) { settings.toggle(type) }
             }
         }
     }
@@ -967,44 +956,9 @@ private struct TypeTile: View {
     let type: NotificationType
     let isOn: Bool
     let toggle: () -> Void
-    @Environment(\.interfaceStyle) private var style
     @Environment(\.isEnabled) private var isEnabled
 
-    static let padding: CGFloat = 10
-
     var body: some View {
-        if style == .grouped { row } else { tile }
-    }
-
-    private var row: some View {
-        Button(action: toggle) {
-            HStack(spacing: 10) {
-                Image(systemName: symbol)
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(.white)
-                    .frame(width: 22, height: 22)
-                    .background(color.gradient, in: .rect(cornerRadius: 6))
-                Text(type.label)
-                Spacer(minLength: 0)
-                // Only shows the state. The whole row is the button.
-                Toggle("", isOn: .constant(isOn))
-                    .labelsHidden()
-                    .toggleStyle(.switch)
-                    .controlSize(.mini)
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
-            }
-            .padding(.horizontal, Self.padding)
-            .frame(height: 36)
-            .saturation(isEnabled ? 1 : 0)
-            .opacity(isEnabled ? 1 : 0.4)
-        }
-        .buttonStyle(HoverButtonStyle(shape: AnyShape(.rect)))
-        .accessibilityValue(isOn ? "Enabled" : "Disabled")
-        .animation(.smooth(duration: 0.2), value: isOn)
-    }
-
-    private var tile: some View {
         Button(action: toggle) {
             HStack(spacing: 9) {
                 Image(systemName: symbol)
@@ -1018,12 +972,12 @@ private struct TypeTile: View {
                 }
                 Spacer(minLength: 0)
             }
-            .padding(Self.padding)
+            .padding(10)
             .saturation(isEnabled ? 1 : 0)
             .opacity(isEnabled ? 1 : 0.4)
         }
         .buttonStyle(HoverButtonStyle(shape: AnyShape(.rect(cornerRadius: 16))))
-        .surface(.rect(cornerRadius: 16), isInteractive: true, isCard: true)
+        .background(.quinary, in: .rect(cornerRadius: 16))
         .animation(.smooth(duration: 0.2), value: isOn)
     }
 
@@ -1034,36 +988,6 @@ private struct TypeTile: View {
         case .cancelled: "xmark"
         case .replies: "arrowshape.turn.up.left.fill"
         }
-    }
-
-    private var color: Color {
-        switch type {
-        case .added: .green
-        case .changed: .blue
-        case .cancelled: .red
-        case .replies: .purple
-        }
-    }
-}
-
-private let groupCornerRadius: CGFloat = 12
-
-/// Rows on one card with lines between them, like in System Settings.
-private struct GroupedRows<Rows: View>: View {
-    let dividerInset: CGFloat
-    @ViewBuilder let rows: Rows
-
-    var body: some View {
-        VStack(spacing: 0) {
-            Group(subviews: rows) { rows in
-                ForEach(rows) { row in
-                    if row.id != rows.first?.id { Divider().padding(.leading, dividerInset).padding(.trailing, 10) }
-                    row
-                }
-            }
-        }
-        .clipShape(.rect(cornerRadius: groupCornerRadius))
-        .surface(.rect(cornerRadius: groupCornerRadius), isCard: true)
     }
 }
 
@@ -1141,12 +1065,10 @@ struct HoverButtonStyle: ButtonStyle {
     var shape = AnyShape(.rect(cornerRadius: 10))
     var highlight = Color.primary
     var highlightsOnHover = true
-    var hoverOpacity = 0.09
 
     func makeBody(configuration: Configuration) -> some View {
         HoverLabel(
-            configuration: configuration, shape: shape, highlight: highlight, highlightsOnHover: highlightsOnHover,
-            hoverOpacity: hoverOpacity)
+            configuration: configuration, shape: shape, highlight: highlight, highlightsOnHover: highlightsOnHover)
     }
 }
 
@@ -1155,14 +1077,13 @@ private struct HoverLabel: View {
     let shape: AnyShape
     let highlight: Color
     let highlightsOnHover: Bool
-    let hoverOpacity: Double
     private let isHovered = State(initialValue: false)
 
     var body: some View {
         let isActive = isHovered.wrappedValue && highlightsOnHover || configuration.isPressed
         configuration.label
             .foregroundStyle(.primary)
-            .overlay { shape.fill(highlight.opacity(configuration.isPressed ? hoverOpacity + 0.09 : isActive ? hoverOpacity : 0)) }
+            .overlay { shape.fill(highlight.opacity(configuration.isPressed ? 0.18 : isActive ? 0.09 : 0)) }
             .contentShape(shape)
             .onHover { isHovered.wrappedValue = $0 }
             .onDisappear { isHovered.wrappedValue = false }
