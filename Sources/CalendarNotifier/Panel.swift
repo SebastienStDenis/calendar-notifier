@@ -127,7 +127,7 @@ struct Panel: View {
     private func updatePill(_ status: Updates.InstallStatus?) -> some View {
         updateButton(status)
             .clipShape(.capsule)
-            .glassEffect(in: .capsule)
+            .controlGlass(.capsule)
             .padding(.vertical, -6)
     }
 
@@ -143,10 +143,10 @@ struct Panel: View {
     private func warningIcons(_ icons: WarningIcons) -> some View {
         HStack(spacing: 6) {
             if icons.hasNotificationsOff {
-                warningIcon("Notifications Are Off", dot: Self.redDot, action: notifications.explainOff) {
+                warningIcon("Notifications Are Off", dot: .red, action: notifications.explainOff) {
                     Image(systemName: "bell.slash.fill").font(.system(size: 13, weight: .semibold))
                 }
-                .glassEffect(in: .circle)
+                .controlGlass(.circle)
             }
             if icons.hasRestriction || icons.recheckStatus != nil {
                 // On the same glass, so that one fades into the other in place.
@@ -154,12 +154,12 @@ struct Panel: View {
                     if let status = icons.recheckStatus {
                         recheckProgress(status)
                     } else {
-                        warningIcon("Check GitHub Status Again", dot: Self.yellowDot, action: recheckGitHub) {
+                        warningIcon("Check GitHub Status Again", dot: .yellow, action: recheckGitHub) {
                             Image(nsImage: Self.gitHubIcon)
                         }
                     }
                 }
-                .glassEffect(in: .circle)
+                .controlGlass(.circle)
             }
         }
         // Taller than the title otherwise, which would make the header grow.
@@ -167,12 +167,12 @@ struct Panel: View {
     }
 
     private func warningIcon(
-        _ label: String, dot: NSImage, action: @escaping () -> Void, @ViewBuilder icon: () -> some View
+        _ label: String, dot: WarningDot, action: @escaping () -> Void, @ViewBuilder icon: () -> some View
     ) -> some View {
         Button(action: action) {
             icon()
                 .frame(width: 16, height: 16)
-                .overlay(alignment: .bottomTrailing) { Image(nsImage: dot) }
+                .warningDot(dot)
                 .frame(width: 28, height: 28)
         }
         .buttonStyle(HoverButtonStyle(shape: AnyShape(.circle)))
@@ -191,7 +191,7 @@ struct Panel: View {
 
     private func checkmark(lineWidth: CGFloat) -> some View {
         Checkmark()
-            .stroke(.secondary, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round, lineJoin: .round))
+            .stroke(style: StrokeStyle(lineWidth: lineWidth, lineCap: .round, lineJoin: .round))
             .frame(width: 12, height: 8.25)
     }
 
@@ -201,10 +201,8 @@ struct Panel: View {
                 ZStack {
                     if status == nil {
                         Image(nsImage: Self.updateIcon)
-                            .overlay(alignment: .bottomTrailing) {
-                                // The same dot as on the menu bar icon, to show that the update is the reason for it.
-                                if updates.isUnseen { Image(nsImage: Self.redDot) }
-                            }
+                            // The same color as on the menu bar icon, to show that the update is the reason for it.
+                            .warningDot(updates.isUnseen ? .red : nil)
                     } else {
                         ProgressView().controlSize(.small)
                     }
@@ -238,7 +236,7 @@ struct Panel: View {
                 .frame(width: 28, height: 28)
         }
         .buttonStyle(HoverButtonStyle(shape: AnyShape(.circle)))
-        .glassEffect(in: .circle)
+        .controlGlass(.circle)
         .padding(.vertical, -6)
         .accessibilityLabel("Done")
     }
@@ -285,7 +283,7 @@ struct Panel: View {
         .menuIndicator(.hidden)
         .buttonStyle(HoverButtonStyle(shape: AnyShape(.circle)))
         .fixedSize()
-        .glassEffect(in: .circle)
+        .controlGlass(.circle)
         .padding(.vertical, -6)
         .accessibilityLabel("Settings")
     }
@@ -371,7 +369,6 @@ struct Panel: View {
             Button { animate { showsMoreEvents.wrappedValue = true } } label: {
                 Text("\(agenda.more.count) More")
                     .font(.subheadline.weight(.medium))
-                    .foregroundStyle(.secondary)
                     .padding(.horizontal, 12)
                     .frame(height: 24)
             }
@@ -431,7 +428,7 @@ struct Panel: View {
             .font(.caption)
             .padding(.horizontal, 7)
             .frame(height: 20)
-            .background(.orange.opacity(0.2), in: .capsule)
+            .flatCard(.capsule, tint: .orange)
         }
     }
 
@@ -448,18 +445,6 @@ struct Panel: View {
     private static let googleIcon = icon("google", size: 16, isTemplate: false)
     private static let updateIcon = icon("update", size: 14)
 
-    private static let redDot = dot(.systemRed)
-    private static let yellowDot = dot(.systemYellow)
-
-    /// An image, because glass blends a shape's color with what is under it.
-    private static func dot(_ color: NSColor) -> NSImage {
-        NSImage(size: NSSize(width: 5, height: 5), flipped: false) { rect in
-            color.setFill()
-            NSBezierPath(ovalIn: rect).fill()
-            return true
-        }
-    }
-
     private static func icon(_ name: String, size: CGFloat, isTemplate: Bool = true) -> NSImage {
         let icon = Bundle.main.image(forResource: name) ?? NSImage()
         icon.isTemplate = isTemplate
@@ -475,9 +460,7 @@ struct Panel: View {
     }
 
     private var notificationsOffWarning: some View {
-        warning(
-            "Notifications are off", color: .mutedRed, tint: .red.opacity(0.15), dismiss: notifications.dismissOff
-        ) {
+        warning("Notifications are off", color: .mutedRed, tint: .red, dismiss: notifications.dismissOff) {
             Button {
                 openNotificationSettings()
                 notifications.dismissOff()
@@ -488,7 +471,7 @@ struct Panel: View {
                     .frame(height: 24)
             }
             .buttonStyle(HoverButtonStyle(shape: AnyShape(.capsule)))
-            .glassEffect(in: .capsule)
+            .controlGlass(.capsule)
         }
     }
 
@@ -498,8 +481,8 @@ struct Panel: View {
         link.swiftUI.underlineStyle = .single
         let text = AttributedString((GitHubError.statusRestricted.explanation ?? "") + " ") + link + AttributedString(".")
         return warning(
-            text, color: .mutedYellow(in: colorScheme), tint: .yellowTint(in: colorScheme),
-            dismiss: gitHub.dismissRestriction
+            text, color: .mutedYellow(in: colorScheme), tint: .warningYellow(in: colorScheme),
+            lightTintOpacity: 0.28, dismiss: gitHub.dismissRestriction
         ) {}
             .environment(\.openURL, OpenURLAction { _ in
                 gitHub.dismissRestriction()
@@ -508,8 +491,8 @@ struct Panel: View {
     }
 
     private func warning(
-        _ text: AttributedString, color: Color, tint: Color, dismiss: @escaping () -> Void,
-        @ViewBuilder button: () -> some View
+        _ text: AttributedString, color: Color, tint: Color, lightTintOpacity: Double = 0.15,
+        dismiss: @escaping () -> Void, @ViewBuilder button: () -> some View
     ) -> some View {
         HStack(alignment: .top, spacing: 4) {
             HStack(spacing: 4) {
@@ -527,7 +510,7 @@ struct Panel: View {
         }
         .padding(.leading, 12)
         .padding([.trailing, .vertical], 4)
-        .background(tint, in: .rect(cornerRadius: 16))
+        .flatCard(.rect(cornerRadius: 16), tint: tint, lightTintOpacity: lightTintOpacity)
     }
 
     private func signInCard(_ code: String) -> some View {
@@ -542,9 +525,9 @@ struct Panel: View {
                 Spacer(minLength: 0)
                 Button { openGitHub(copying: code) } label: {
                     Text("Copy & Open GitHub").fontWeight(.medium).padding(.horizontal, 12).frame(height: 28)
-                        .background(.quaternary, in: .capsule)
                 }
                 .buttonStyle(HoverButtonStyle(shape: AnyShape(.capsule)))
+                .controlGlass(.capsule)
             }
         }
         .padding(6)
@@ -612,7 +595,7 @@ struct Panel: View {
     private func addRow(_ title: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 8) {
-                Image(systemName: "plus").foregroundStyle(.secondary).frame(width: 18)
+                Image(systemName: "plus").frame(width: 18)
                 Text(title).fontWeight(.medium)
                 Spacer(minLength: 0)
             }
@@ -652,7 +635,7 @@ struct Panel: View {
             .accessibilityValue(isCollapsed || isManaging ? "Collapsed" : "Expanded")
             .overlay(alignment: .trailing) {
                 accountIcon(
-                    "arrow.clockwise", "Sign In Again", dot: Self.redDot, isShown: needsSignIn && !isManaging, action: signIn)
+                    "arrow.clockwise", "Sign In Again", dot: .red, isShown: needsSignIn && !isManaging, action: signIn)
             }
             .overlay(alignment: .leading) {
                 accountIcon("minus", "Remove \(name)", isShown: isManaging, action: remove)
@@ -671,20 +654,20 @@ struct Panel: View {
     }
 
     private func accountIcon(
-        _ symbol: String, _ label: String, dot: NSImage? = nil, isShown: Bool, action: @escaping () -> Void
+        _ symbol: String, _ label: String, dot: WarningDot? = nil, isShown: Bool, action: @escaping () -> Void
     ) -> some View {
         Button(action: action) {
             Image(systemName: symbol)
                 .font(.system(size: 10, weight: .bold))
                 // The arrowhead sticks out at the top and pushes the ring below the middle.
                 .offset(y: symbol == "arrow.clockwise" ? -1 : 0)
-                .foregroundStyle(dot == nil ? AnyShapeStyle(Color.mutedRed) : AnyShapeStyle(.primary))
                 .frame(width: 12, height: 12)
-                .overlay(alignment: .bottomTrailing) { if let dot { Image(nsImage: dot).offset(x: 1, y: 1) } }
+                // A smaller gap would leave a loose piece of the ring above the dot.
+                .warningDot(dot, gap: 2)
                 .frame(width: 20, height: 20)
         }
         .buttonStyle(HoverButtonStyle(shape: AnyShape(.circle)))
-        .glassEffect(isShown ? .regular : .identity, in: .circle)
+        .controlGlass(.circle, isShown: isShown)
         .help(label)
         .padding(.horizontal, 5)
         .scaleEffect(isShown ? 1 : 0.5)
@@ -1071,25 +1054,6 @@ struct HoverButtonStyle: ButtonStyle {
     }
 }
 
-private struct FlatCard<S: Shape>: ViewModifier {
-    let shape: S
-    let tint: Color?
-    @Environment(\.colorScheme) private var colorScheme
-
-    func body(content: Content) -> some View {
-        // The same fill or tint hardly stands out from the window in dark mode.
-        let isDark = colorScheme == .dark
-        content.background(
-            tint.map { AnyShapeStyle($0.opacity(isDark ? 0.25 : 0.15)) }
-                ?? (isDark ? AnyShapeStyle(.tertiary) : AnyShapeStyle(.quinary)),
-            in: shape)
-    }
-}
-
-extension View {
-    func flatCard(_ shape: some Shape, tint: Color? = nil) -> some View { modifier(FlatCard(shape: shape, tint: tint)) }
-}
-
 private struct HoverLabel: View {
     let configuration: ButtonStyleConfiguration
     let shape: AnyShape
@@ -1118,23 +1082,5 @@ private extension View {
             .opacity(isUnfolded ? 1 : 0)
             .disabled(!isUnfolded)
             .accessibilityHidden(!isUnfolded)
-    }
-}
-
-extension Color {
-    static let mutedRed = Color.red.mix(with: .primary, by: 0.5)
-    /// Mixing yellow like the red would turn it into olive.
-    static func mutedYellow(in scheme: ColorScheme) -> Color {
-        scheme == .dark ? Color(red: 1, green: 0.87, blue: 0.34) : Color(red: 0.48, green: 0.36, blue: 0)
-    }
-    /// Stronger than the red in light mode, where it would look beige otherwise.
-    static func yellowTint(in scheme: ColorScheme) -> Color {
-        scheme == .dark ? Color(red: 1, green: 0.84, blue: 0).opacity(0.15) : Color(red: 1, green: 0.88, blue: 0).opacity(0.28)
-    }
-    static let busyOrange = Color.orange.mix(with: .primary, by: 0.4)
-
-    init?(hex: String) {
-        guard hex.count == 7, let value = Int(hex.dropFirst(), radix: 16) else { return nil }
-        self.init(red: Double(value >> 16 & 255) / 255, green: Double(value >> 8 & 255) / 255, blue: Double(value & 255) / 255)
     }
 }

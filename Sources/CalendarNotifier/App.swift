@@ -48,9 +48,9 @@ private struct MenuBarIcon: View {
         return icon
     }()
 
-    private static let needsActionIcon = withDot(.systemRed)
+    private static let needsActionIcon = withDot(WarningDot.red.color)
 
-    private static let warningIcon = withDot(.systemYellow)
+    private static let warningIcon = withDot(WarningDot.yellow.color)
 
     /// The brown of the door emoji in the GitHub status.
     private static let busyIcon = withDot(NSColor(srgbRed: 0x95 / 255, green: 0x59 / 255, blue: 0x39 / 255, alpha: 1))
