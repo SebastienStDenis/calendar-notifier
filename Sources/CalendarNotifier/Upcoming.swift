@@ -91,6 +91,7 @@ struct EventCard: View {
         } else {
             Image(systemName: "video.fill")
                 .font(.system(size: 11))
+                .foregroundStyle(.secondary)
                 .frame(width: 34, height: 26)
         }
     }
