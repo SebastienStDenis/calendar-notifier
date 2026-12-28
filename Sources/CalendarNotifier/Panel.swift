@@ -129,6 +129,8 @@ struct Panel: View {
             .clipShape(.capsule)
             .controlGlass(.capsule)
             .padding(.vertical, -6)
+            // Starts a moment late, because the longer text takes the place of the close button, which fades first.
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.3).delay(0.1), value: status)
     }
 
     private var shownWarningIcons: WarningIcons {
@@ -224,9 +226,16 @@ struct Panel: View {
                     .onHover { isHoveringSkip.wrappedValue = $0 }
                     .onDisappear { isHoveringSkip.wrappedValue = false }
                     .padding(.trailing, 4)
+                    .transition(reduceMotion ? .identity : Self.closeButtonFade)
             }
         }
     }
+
+    /// Keeps the close button and the longer text apart: it goes before the text grows, and comes back once the text is
+    /// short again.
+    private static let closeButtonFade = AnyTransition.asymmetric(
+        insertion: .opacity.animation(.easeOut(duration: 0.15).delay(0.3)),
+        removal: .opacity.animation(.easeOut(duration: 0.15)))
 
     private var doneButton: some View {
         Button { animate { isManagingAccounts.wrappedValue = false } } label: {
