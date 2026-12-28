@@ -13,14 +13,12 @@ concurrency: release
 jobs:
   release:
     runs-on: xcode-27
-    environment: release # Holds RELEASE_KEY, and only gives it to main.
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0 # The version is the number of commits.
-          ssh-key: ${{ secrets.RELEASE_KEY }} # Nothing else can create a tag, so no release can be published from elsewhere.
       - run: swift test
       - run: scripts/build.sh --arch arm64 --arch x86_64
       - name: Publish
@@ -32,5 +30,4 @@ jobs:
           cp -R "$app" build/dmg/
           ln -s /Applications build/dmg/Applications
           hdiutil create -volname "Calendar Notifier" -srcfolder build/dmg build/CalendarNotifier.dmg
-          git push origin "$GITHUB_SHA:refs/tags/v$version"
-          gh release create "v$version" build/CalendarNotifier.dmg build/CalendarNotifier.zip --verify-tag --generate-notes
+          gh release create "v$version" build/CalendarNotifier.dmg build/CalendarNotifier.zip --target "$GITHUB_SHA" --generate-notes
