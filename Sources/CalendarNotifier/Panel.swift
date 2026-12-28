@@ -239,23 +239,13 @@ struct Panel: View {
 
     private var settingsMenu: some View {
         Menu {
-            if let release = updates.available {
-                Button(updates.installStatus?.rawValue ?? "Update to \(release.version)", action: installUpdate)
-                    .disabled(updates.installStatus != nil)
-            } else {
-                Button(updates.isChecking ? "Checking for Update…" : "Check for Update", action: checkForUpdate)
-                    .disabled(updates.isChecking)
-            }
-            Divider()
-            if hasAccounts {
-                Button("Manage Accounts") { animate { isManagingAccounts.wrappedValue = true } }
-                Divider()
-            }
             if gitHub.isNotBusy {
                 Button("Set GitHub Busy", action: setBusy).disabled(!gitHub.canSetBusy)
                 Divider()
             }
-            Button("Send Test Notification", action: sendTest).disabled(!notifications.isAllowed)
+            if hasAccounts {
+                Button("Manage Accounts") { animate { isManagingAccounts.wrappedValue = true } }
+            }
             Picker("Open Events In", selection: Binding(get: { settings.calendarApp }, set: { settings.calendarApp = $0 })) {
                 ForEach(CalendarApp.allCases, id: \.self) { Text($0.label) }
             }
@@ -269,7 +259,16 @@ struct Panel: View {
             }
             Toggle("Open at Login", isOn: Binding(get: { settings.opensAtLogin }, set: { setOpensAtLogin($0) }))
             Divider()
+            Button("Send Test Notification", action: sendTest).disabled(!notifications.isAllowed)
+            if let release = updates.available {
+                Button(updates.installStatus?.rawValue ?? "Update to \(release.version)", action: installUpdate)
+                    .disabled(updates.installStatus != nil)
+            } else {
+                Button(updates.isChecking ? "Checking for Update…" : "Check for Update", action: checkForUpdate)
+                    .disabled(updates.isChecking)
+            }
             Link("Privacy Policy", destination: URL(string: "https://sebastienstdenis.github.io/calendar-notifier/privacy")!)
+            Divider()
             Button("Quit Calendar Notifier") { NSApplication.shared.terminate(nil) }
         } label: {
             Image(systemName: "gearshape").font(.title3).foregroundStyle(.secondary).frame(width: 28, height: 28)
