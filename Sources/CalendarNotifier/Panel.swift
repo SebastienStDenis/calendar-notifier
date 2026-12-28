@@ -484,7 +484,6 @@ struct Panel: View {
             } label: {
                 Text("Open Settings")
                     .font(.subheadline.weight(.medium))
-                    .foregroundStyle(Color.mutedRed)
                     .padding(.horizontal, 10)
                     .frame(height: 24)
             }
