@@ -117,14 +117,15 @@ private func allDay(_ title: String, _ start: String, _ end: String) throws -> U
     #expect(try upcoming("Sync", 60, 90)?.menuBarText(at: now, showsTitle: false) == time(60))
     #expect(try upcoming("Sync", -30, 60)?.menuBarText(at: now, showsTitle: false) == "Until \(time(60))")
     #expect(try upcoming("Sync", -30, 18)?.menuBarText(at: now, showsTitle: false) == "18 m left")
-    // Cards always have the full range, with a note within an hour of the start or the end.
+    // Cards always have the full range, with the time left during the event, or a note within an hour of the start.
     func note(_ start: Double, _ end: Double) throws -> String? {
         let parts = try upcoming("Sync", start, end)!.detail(at: now).components(separatedBy: " · ")
         #expect(parts[0].contains("–"))
         return parts.count > 1 ? parts[1] : nil
     }
     #expect(try note(-30, 18) == "18 m left")
-    #expect(try note(-30, 60) == nil)
+    #expect(try note(-30, 60) == "1 h left")
+    #expect(try note(-30, 80) == "1 h 20 m left")
     #expect(try note(12, 42) == "in 12 m")
     #expect(try note(60, 90) == nil)
     #expect(try upcoming("Quarterly planning with the whole team", 60, 90)?.menuBarText(at: now)

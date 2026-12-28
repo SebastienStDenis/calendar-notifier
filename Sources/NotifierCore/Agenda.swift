@@ -42,7 +42,8 @@ public struct UpcomingEvent: Equatable, Sendable, Identifiable {
         formatter.dateTemplate = "jmm"
         let range = Calendar.current.isDate(start, inSameDayAs: end)
             ? formatter.string(from: start, to: end) : "\(Self.time(start)) – \(Self.time(end))"
-        return [range, countdown(at: now)].compactMap { $0 }.joined(separator: " · ")
+        let note = isHappening(at: now) ? timeLeft(at: now) : countdown(at: now)
+        return [range, note].compactMap { $0 }.joined(separator: " · ")
     }
 
     /// Short enough to leave room for other apps. macOS hides menu bar items that don't fit.
@@ -61,12 +62,23 @@ public struct UpcomingEvent: Equatable, Sendable, Identifiable {
             : Self.minutes(from: now, to: start).map { "in \($0) m" }
     }
 
+    /// Such as "1 h 20 m left".
+    private func timeLeft(at now: Date) -> String {
+        let (hours, minutes) = Self.roundedMinutes(from: now, to: end).quotientAndRemainder(dividingBy: 60)
+        let parts = [hours > 0 ? "\(hours) h" : nil, minutes > 0 ? "\(minutes) m" : nil]
+        return parts.compactMap { $0 }.joined(separator: " ") + " left"
+    }
+
     private static func time(_ date: Date) -> String { date.formatted(date: .omitted, time: .shortened) }
 
     /// Nil from an hour on.
     private static func minutes(from now: Date, to date: Date) -> Int? {
-        let minutes = Int((date.timeIntervalSince(now) / 60).rounded(.up))
+        let minutes = roundedMinutes(from: now, to: date)
         return minutes < 60 ? minutes : nil
+    }
+
+    private static func roundedMinutes(from now: Date, to date: Date) -> Int {
+        Int((date.timeIntervalSince(now) / 60).rounded(.up))
     }
 }
 
