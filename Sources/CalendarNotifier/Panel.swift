@@ -388,9 +388,21 @@ struct Panel: View {
         NSWorkspace.shared.open(url)
     }
 
+    /// Flat, because it shows a status. Only the X does something.
     private var busyPill: some View {
         HStack(spacing: 4) {
-            busyLabel()
+            HStack(spacing: 6) {
+                Image(nsImage: Self.gitHubIcon).accessibilityLabel("GitHub status")
+                HStack(spacing: 4) {
+                    // The emoji has empty space on both sides, which would make the gaps around it look wider.
+                    Text("🚪").fixedSize().frame(width: 11).accessibilityHidden(true)
+                    Text("Busy").fontWeight(.semibold).foregroundStyle(Color.busyOrange)
+                }
+                .font(.caption)
+                .padding(.horizontal, 7)
+                .frame(height: 20)
+                .flatCard(.capsule, tint: .orange)
+            }
             closeButton("Clear GitHub Status", action: clearBusy)
         }
         .padding(.leading, 12)
@@ -404,31 +416,17 @@ struct Panel: View {
             Text("You're out of office").foregroundStyle(.secondary)
             Spacer(minLength: 0)
             Button(action: setBusy) {
-                busyLabel(verb: "Set")
-                    .padding(.leading, 12)
-                    .padding(.trailing, 6)
-                    .frame(height: 32)
+                HStack(spacing: 6) {
+                    Image(nsImage: Self.gitHubIcon)
+                    Text("Set Busy").fontWeight(.medium)
+                }
+                .padding(.horizontal, 12)
+                .frame(height: 32)
             }
             .buttonStyle(HoverButtonStyle(shape: AnyShape(.capsule)))
-            .flatCard(.capsule)
+            .controlGlass(.capsule)
             .disabled(!gitHub.canSetBusy)
             .accessibilityLabel("Set GitHub Busy")
-        }
-    }
-
-    private func busyLabel(verb: String? = nil) -> some View {
-        HStack(spacing: 6) {
-            Image(nsImage: Self.gitHubIcon).accessibilityLabel("GitHub status")
-            if let verb { Text(verb).fontWeight(.medium) }
-            HStack(spacing: 4) {
-                // The emoji has empty space on both sides, which would make the gaps around it look wider.
-                Text("🚪").fixedSize().frame(width: 11).accessibilityHidden(true)
-                Text("Busy").fontWeight(.semibold).foregroundStyle(Color.busyOrange)
-            }
-            .font(.caption)
-            .padding(.horizontal, 7)
-            .frame(height: 20)
-            .flatCard(.capsule, tint: .orange)
         }
     }
 
