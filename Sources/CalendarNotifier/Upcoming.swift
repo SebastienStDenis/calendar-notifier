@@ -43,11 +43,21 @@ struct EventCard: View {
     let calendarApp: CalendarApp
     let open: () -> Void
     let join: (URL) -> Void
+    @Environment(\.interfaceStyle) private var style
 
     var body: some View {
-        let isHappening = event.isHappening(at: now)
+        let tint = event.isHappening(at: now) ? color.opacity(0.15) : nil
+        if style == .grouped {
+            card(shape: AnyShape(.rect)).background(tint ?? .clear)
+        } else {
+            let shape = RoundedRectangle(cornerRadius: style == .plain ? 10 : 16)
+            card(shape: AnyShape(shape)).surface(shape, tint: tint, isInteractive: true, isCard: true)
+        }
+    }
+
+    private func card(shape: AnyShape) -> some View {
         let joinURL = event.event.joinURL
-        Button(action: open) {
+        return Button(action: open) {
             HStack(spacing: 10) {
                 Capsule().fill(color).frame(width: 4, height: 30)
                 VStack(alignment: .leading, spacing: 1) {
@@ -60,7 +70,7 @@ struct EventCard: View {
             }
             .padding(Self.padding)
         }
-        .buttonStyle(HoverButtonStyle(shape: AnyShape(.rect(cornerRadius: 16))))
+        .buttonStyle(HoverButtonStyle(shape: shape))
         .help("Open in \(calendarApp.label)")
         .accessibilityHint("Opens in \(calendarApp.label)")
         .overlay(alignment: .trailing) {
@@ -73,12 +83,9 @@ struct EventCard: View {
                     .padding(.trailing, Self.padding)
             }
         }
-        .glassEffect(
-            isHappening ? .regular.tint(color.opacity(0.15)).interactive() : .regular.interactive(),
-            in: .rect(cornerRadius: 16))
     }
 
-    private static let padding: CGFloat = 10
+    static let padding: CGFloat = 10
 
     private var color: Color { Color(calendarOf: event) }
 
@@ -120,7 +127,7 @@ struct AllDayChip: View {
         .help("Open in \(calendarApp.label)")
         .accessibilityLabel("\(event.title), all day")
         .accessibilityHint("Opens in \(calendarApp.label)")
-        .glassEffect(.regular.interactive(), in: .capsule)
+        .surface(.capsule, isInteractive: true)
     }
 }
 
