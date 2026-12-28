@@ -67,7 +67,7 @@ struct EventCard: View {
             if let joinURL {
                 Button { join(joinURL) } label: { joinLabel }
                     .buttonStyle(HoverButtonStyle(shape: AnyShape(.capsule)))
-                    .glassEffect(.regular.interactive(), in: .capsule)
+                    .controlGlass(.capsule)
                     .help("Join Video Call")
                     .accessibilityLabel("Join \(event.title)")
                     .padding(.trailing, Self.padding)
@@ -91,7 +91,6 @@ struct EventCard: View {
         } else {
             Image(systemName: "video.fill")
                 .font(.system(size: 11))
-                .foregroundStyle(.secondary)
                 .frame(width: 34, height: 26)
         }
     }
