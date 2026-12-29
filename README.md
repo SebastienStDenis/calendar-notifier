@@ -2,18 +2,27 @@
 
 A Mac menu bar app that sends macOS notifications when events on your Google Calendar are added, changed or canceled, or when a guest replies to your invite. The menu shows your next events, with a button to join the video call, and the menu bar shows the next one today and when the current one ends. It can also set your GitHub status to busy when you're out of office.
 
-**[Download for Mac](https://github.com/SebastienStDenis/calendar-notifier/releases/latest/download/CalendarNotifier.dmg)**
+<a href="https://github.com/SebastienStDenis/calendar-notifier/releases/latest/download/CalendarNotifier.dmg"><img src="docs/download.svg" alt="Download for Mac" height="44"></a>
 
-## Install
+Needs macOS 26 or later.
 
-You need macOS 26 or later.
+> [!IMPORTANT]
+> **macOS blocks the app the first time you open it.** To allow it:
+>
+> 1. Click "Done" on the warning.
+> 2. Open System Settings > Privacy & Security.
+> 3. Scroll down to "Security" and click "Open Anyway" next to Calendar Notifier.
 
-1. Download the app and drag it to Applications.
-2. Open it. macOS blocks it the first time, so go to System Settings > Privacy & Security and click "Open Anyway".
-3. Click the calendar icon in the menu bar and choose "Add Google Account". Check all the boxes when Google asks.
-4. Clicking a notification or an event in the menu opens it in Google Calendar. To use Notion Calendar instead, choose it under "Open Events In" in the app's settings. "Menu Bar" there sets what shows next to the icon.
+## Install from the command line (optional)
 
-To build it yourself instead of steps 1 and 2, delete any downloaded copy, install Apple's command line tools (`xcode-select --install`), clone this repo and run `make install`.
+To build the app yourself instead of downloading it, delete any downloaded copy and run:
+
+```
+xcode-select --install  # Apple's command line tools, if you don't have them
+git clone https://github.com/SebastienStDenis/calendar-notifier.git
+cd calendar-notifier
+make install
+```
 
 ## Updates
 
