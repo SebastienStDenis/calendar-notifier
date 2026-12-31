@@ -399,7 +399,7 @@ struct Panel: View {
 
     /// Flat, because it shows a status. Only the X does something.
     private var busyPill: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: 4) {
             HStack(spacing: 6) {
                 Image(nsImage: Self.gitHubIcon).accessibilityLabel("GitHub status")
                 HStack(spacing: 4) {
@@ -412,7 +412,7 @@ struct Panel: View {
                 .frame(height: 20)
                 .flatCard(.capsule, tint: .orange)
             }
-            closeButton("Clear GitHub Status", action: clearBusy).controlGlass(.circle)
+            closeButton("Clear GitHub Status", action: clearBusy)
         }
         .padding(.leading, 12)
         .padding(.trailing, 4)
