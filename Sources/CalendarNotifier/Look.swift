@@ -4,8 +4,8 @@ import SwiftUI
 // Rules for the whole app:
 // - Icons and text on controls have the normal text color. Gray is for secondary text and for what is off or
 //   not ready yet.
-// - Buttons that stand on their own are clear glass, never tinted. An X, and the camera icon before it is time to join, are
-//   plain icons. Cards, tiles, event pills and the busy status are flat.
+// - Buttons that stand on their own are clear glass, never tinted. The camera button is flat gray until it is time to join.
+//   An X is a plain icon. Cards, tiles, event pills and the busy status are flat.
 // - Red and yellow only show as dots and on the warnings at the top.
 
 extension View {
