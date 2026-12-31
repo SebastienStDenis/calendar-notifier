@@ -43,6 +43,7 @@ struct EventCard: View {
     let calendarApp: CalendarApp
     let open: () -> Void
     let join: (URL) -> Void
+    private let isHoveringJoin = State(initialValue: false)
 
     var body: some View {
         let isHappening = event.isHappening(at: now)
@@ -60,14 +61,18 @@ struct EventCard: View {
             }
             .padding(Self.padding)
         }
-        .buttonStyle(HoverButtonStyle(shape: AnyShape(.rect(cornerRadius: 16))))
+        // The highlight of the button inside would not stand out from the card's own.
+        .buttonStyle(
+            HoverButtonStyle(shape: AnyShape(.rect(cornerRadius: 16)), highlightsOnHover: !isHoveringJoin.wrappedValue))
         .help("Open in \(calendarApp.label)")
         .accessibilityHint("Opens in \(calendarApp.label)")
         .overlay(alignment: .trailing) {
             if let joinURL {
                 Button { join(joinURL) } label: { joinLabel }
                     .buttonStyle(HoverButtonStyle(shape: AnyShape(.capsule)))
-                    .controlGlass(.capsule)
+                    .controlGlass(.capsule, isShown: event.isJoinable(at: now))
+                    .onHover { isHoveringJoin.wrappedValue = $0 }
+                    .onDisappear { isHoveringJoin.wrappedValue = false }
                     .help("Join Video Call")
                     .accessibilityLabel("Join \(event.title)")
                     .padding(.trailing, Self.padding)
