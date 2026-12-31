@@ -98,6 +98,8 @@ struct EventCard: View {
                 .font(.system(size: 11))
                 .foregroundStyle(.secondary)
                 .frame(width: 34, height: 26)
+                // On top of the card's own gray, so that it stands out in light and dark mode.
+                .background(Color.primary.opacity(0.12), in: .capsule)
         }
     }
 }
